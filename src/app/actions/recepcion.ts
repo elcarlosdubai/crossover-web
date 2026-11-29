@@ -275,6 +275,7 @@ export async function crearLeadRapidoRecepcion(data: {
   nombres_aspirante: string;
   apellidos_aspirante: string;
   telefono_tutor: string;
+  email_tutor?: string;
   curso_solicitado: string;
   recepcionista: string;
 }) {
@@ -283,9 +284,10 @@ export async function crearLeadRapidoRecepcion(data: {
     const { data: lead, error } = await supabase
       .from('preinscripciones')
       .insert({
-        nombres_aspirante: data.nombres_aspirante,
-        apellidos_aspirante: data.apellidos_aspirante,
-        telefono_tutor: data.telefono_tutor,
+        nombres_aspirante: data.nombres_aspirante.trim(),
+        apellidos_aspirante: (data.apellidos_aspirante || '').trim(),
+        telefono_tutor: data.telefono_tutor.trim(),
+        email_tutor: data.email_tutor?.trim() || null,
         curso_solicitado: data.curso_solicitado,
         estado: 'PENDIENTE'
       })

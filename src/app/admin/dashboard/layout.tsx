@@ -219,17 +219,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const hideSidebar = userRole === "recepcion" || userRole === "profesor";
+
   return (
     <div className="min-h-screen bg-[#f8f9fa] flex relative selection:bg-[#990000] selection:text-white font-sans antialiased">
       {/* Mobile & Tablet Portrait Overlay */}
-      {isMobileMenuOpen && (
+      {!hideSidebar && isMobileMenuOpen && (
         <div
           className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 lg:hidden"
           onClick={closeMenu}
         ></div>
       )}
 
-      {/* SIDEBAR TIPO SAAS PREMIUM */}
+      {/* SIDEBAR TIPO SAAS PREMIUM (oculto en Recepción para uso 100% por tarjetas) */}
+      {!hideSidebar && (
       <aside
         className={`fixed lg:static inset-y-0 left-0 w-64 bg-white border-r border-gray-200/80 flex flex-col z-50 transform transition-transform duration-200 ease-out ${
           isMobileMenuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
@@ -305,7 +308,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {/* SECCIÓN RECEPCIÓN & CAJA: MESA OPERATIVA DIRECTA */}
+          {/* SECCIÓN RECEPCIÓN: MESA OPERATIVA DIRECTA (SIN CAJA) */}
           {userRole === "recepcion" && (
             <div className="space-y-0.5">
               <p className="px-3 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">
@@ -313,7 +316,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </p>
               {renderNavItem("/admin/dashboard/ausencias", "Ausencias del Día", "warning", false, "Hoy")}
               {renderNavItem("/admin/dashboard/inscripciones", "Pre-Inscripciones", "how_to_reg")}
-              {renderNavItem("/admin/dashboard/recibos", "Recibos & Caja", "receipt_long")}
             </div>
           )}
 
@@ -425,18 +427,21 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </aside>
+      )}
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#f8f9fa]">
-        {/* Header Móvil / iPad Vertical */}
-        <header className="h-14 bg-white border-b border-gray-200/80 px-4 flex justify-between items-center lg:hidden shrink-0 z-30">
+        {/* Header Móvil / Barra superior limpia en Recepción */}
+        <header className={`h-14 bg-white border-b border-gray-200/80 px-4 sm:px-6 flex justify-between items-center shrink-0 z-30 ${hideSidebar ? "" : "lg:hidden"}`}>
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsMobileMenuOpen(true)}
-              className="text-gray-700 hover:text-gray-950 p-1 focus:outline-none"
-            >
-              <span className="material-symbols-outlined text-2xl">menu</span>
-            </button>
+            {!hideSidebar && (
+              <button
+                onClick={() => setIsMobileMenuOpen(true)}
+                className="text-gray-700 hover:text-gray-950 p-1 focus:outline-none"
+              >
+                <span className="material-symbols-outlined text-2xl">menu</span>
+              </button>
+            )}
             <Image src="/rojo.png" alt="Crossover" width={95} height={32} className="object-contain" />
           </div>
           <div className="flex items-center gap-2">
