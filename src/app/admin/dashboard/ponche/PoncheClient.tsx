@@ -121,6 +121,12 @@ export default function PoncheClient({
   const [sendingMailId, setSendingMailId] = useState<string | null>(null);
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const [qrModal, setQrModal] = useState<{ nombre: string; codigo: string; dataUrl: string } | null>(null);
+  const [inviteEmailModal, setInviteEmailModal] = useState<{
+    maestro: MaestroPoncheConfig;
+    email: string;
+    guardar: boolean;
+    err: string;
+  } | null>(null);
 
   const handleSavePrivatePin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,6 +159,12 @@ export default function PoncheClient({
   };
 
   const handleSendInviteEmail = async (m: MaestroPoncheConfig) => {
+    const emailActual = (m.email || "").trim().toLowerCase();
+    if (!emailActual || !emailActual.includes("@") || emailActual.endsWith(".local")) {
+      setInviteEmailModal({ maestro: m, email: "", guardar: true, err: "" });
+      return;
+    }
+
     setSendingMailId(m.id);
     const res = await enviarInvitacionPinAction({
       profesorId: m.id,
@@ -161,8 +173,44 @@ export default function PoncheClient({
     setSendingMailId(null);
     if (res.success) {
       alert(`Correo enviado a ${res.email} con su enlace privado y código QR.`);
+    } else if ((res as any).needsEmail) {
+      setInviteEmailModal({ maestro: m, email: "", guardar: true, err: res.error || "" });
     } else {
       alert(res.error || "No se pudo enviar el correo.");
+    }
+  };
+
+  const handleConfirmInviteEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmailModal) return;
+    const targetEmail = inviteEmailModal.email.trim().toLowerCase();
+    if (!targetEmail || !targetEmail.includes("@") || targetEmail.endsWith(".local")) {
+      setInviteEmailModal({
+        ...inviteEmailModal,
+        err: "Escribe un correo electrónico real (ej: docente@gmail.com).",
+      });
+      return;
+    }
+
+    setSendingMailId(inviteEmailModal.maestro.id);
+    const res = await enviarInvitacionPinAction({
+      profesorId: inviteEmailModal.maestro.id,
+      origin: window.location.origin,
+      emailDestino: targetEmail,
+      guardarEmail: inviteEmailModal.guardar,
+    });
+    setSendingMailId(null);
+
+    if (res.success) {
+      const saved = inviteEmailModal.guardar;
+      setInviteEmailModal(null);
+      if (saved) await refreshAll();
+      alert(`Correo enviado a ${res.email} con su enlace privado y código QR.`);
+    } else {
+      setInviteEmailModal({
+        ...inviteEmailModal,
+        err: res.error || "No se pudo enviar el correo.",
+      });
     }
   };
 
@@ -1548,6 +1596,80 @@ export default function PoncheClient({
               </a>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ================= MODAL PARA INDICAR CORREO REAL AL ENVIAR INVITACIÓN ================= */}
+      {inviteEmailModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmInviteEmail}
+            className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#990000]">
+                Enviar Link y QR por Correo
+              </p>
+              <h3 className="text-lg font-black text-slate-900 mt-1">
+                {inviteEmailModal.maestro.nombre}
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Este usuario tiene un correo local (<span className="font-mono">{inviteEmailModal.maestro.email || "sin correo"}</span>). Indica su correo real para enviarle el enlace.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Correo electrónico real del maestro
+              </label>
+              <input
+                type="email"
+                autoFocus
+                required
+                value={inviteEmailModal.email}
+                onChange={(e) =>
+                  setInviteEmailModal({ ...inviteEmailModal, email: e.target.value, err: "" })
+                }
+                placeholder="ejemplo@gmail.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900 focus:outline-none focus:border-[#990000]"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={inviteEmailModal.guardar}
+                onChange={(e) =>
+                  setInviteEmailModal({ ...inviteEmailModal, guardar: e.target.checked })
+                }
+                className="rounded border-slate-300"
+              />
+              <span>Guardar este correo en el perfil del maestro para futuros envíos</span>
+            </label>
+
+            {inviteEmailModal.err && (
+              <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5">
+                {inviteEmailModal.err}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setInviteEmailModal(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={sendingMailId === inviteEmailModal.maestro.id}
+                className="flex-1 py-2.5 rounded-xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {sendingMailId === inviteEmailModal.maestro.id ? "Enviando..." : "Enviar Correo"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

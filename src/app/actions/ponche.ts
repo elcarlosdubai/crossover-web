@@ -635,9 +635,13 @@ export async function generarLinkPinAction({
 export async function enviarInvitacionPinAction({
   profesorId,
   origin,
+  emailDestino,
+  guardarEmail,
 }: {
   profesorId: string;
   origin: string;
+  emailDestino?: string;
+  guardarEmail?: boolean;
 }) {
   try {
     await requireRole(["admin", "director"]);
@@ -646,12 +650,22 @@ export async function enviarInvitacionPinAction({
       return { success: false, error: "Docente no encontrado." };
     }
 
-    const email = userRes.user.email || "";
-    if (!email || email.endsWith(".local")) {
+    const email = (emailDestino || userRes.user.email || "").trim().toLowerCase();
+    if (!email || !email.includes("@") || email.endsWith(".local")) {
       return {
         success: false,
-        error: `El correo "${email || "vacío"}" no es un correo real. Usa "Copiar Link" para enviárselo por WhatsApp o actualiza su email.`,
+        needsEmail: true,
+        error: "Ingresa un correo electrónico real (ej: maestro@gmail.com) para enviar el enlace.",
       };
+    }
+
+    if (guardarEmail && emailDestino) {
+      await supabase.auth.admin.updateUserById(profesorId, {
+        email,
+        email_confirm: true,
+      });
+      await supabase.from("perfiles_usuarios").update({ email }).eq("id", profesorId);
+      revalidatePath("/admin/dashboard/ponche");
     }
 
     const nombre =
