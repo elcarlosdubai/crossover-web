@@ -510,7 +510,7 @@ export async function getExpedienteEstudiantePorToken(token: string) {
       .from('calificaciones')
       .select('*')
       .eq('estudiante_id', estudiante.id)
-      .order('created_at', { ascending: false });
+      .order('updated_at', { ascending: false });
 
     const periodoActivo = (calificaciones || []).find((c: any) => c.periodo)?.periodo || null;
     const calificacionesPeriodo = periodoActivo

@@ -31,7 +31,7 @@ export async function getEstudiantesDirector(cursoId?: string) {
 
     // Obtener asistencias y calificaciones para calcular métricas por estudiante
     const { data: asistencias } = await supabase.from('asistencias').select('estudiante_id, estado');
-    const { data: calificaciones } = await supabase.from('calificaciones').select('estudiante_id, calificacion, nota, periodo');
+    const { data: calificaciones } = await supabase.from('calificaciones').select('estudiante_id, nota, periodo');
 
     const listaConMetricas = (estudiantes || []).map(est => {
       const asistenciasEst = (asistencias || []).filter(a => a.estudiante_id === est.id);
@@ -44,7 +44,7 @@ export async function getEstudiantesDirector(cursoId?: string) {
       const todasNotasEst = (calificaciones || []).filter(c => c.estudiante_id === est.id);
       const notasEst = todasNotasEst.filter(c => (c.periodo || 1) === 1);
       const sumaNotas = (notasEst.length > 0 ? notasEst : todasNotasEst).reduce((acc, curr) => {
-        const val = Number(curr.nota !== undefined && curr.nota !== null ? curr.nota : curr.calificacion) || 0;
+        const val = Number(curr.nota) || 0;
         return acc + val;
       }, 0);
       const promedioNotas = (notasEst.length > 0 ? notasEst : todasNotasEst).length > 0 
@@ -309,12 +309,12 @@ export async function getExpedienteCompletoEstudiante(estudianteId: string) {
       .eq('estudiante_id', estudianteId)
       .order('fecha', { ascending: false });
 
-    // Calificaciones por criterio (ordenadas por fecha para aislar el último periodo evaluado)
+    // Calificaciones por criterio (ordenadas por fecha de actualización para aislar el último periodo evaluado)
     const { data: calificaciones } = await supabase
       .from('calificaciones')
       .select('*')
       .eq('estudiante_id', estudianteId)
-      .order('created_at', { ascending: false });
+      .order('updated_at', { ascending: false });
 
     const periodoActivo = (calificaciones || []).find((c: any) => c.periodo)?.periodo || null;
     const calificacionesPeriodo = periodoActivo
