@@ -57,6 +57,7 @@ export default function PoncheClient({
   const [pinInput, setPinInput] = useState("");
   const [poncheTipo, setPoncheTipo] = useState<TipoPonche>("CLASE");
   const [poncheObs, setPoncheObs] = useState("");
+  const [sustituidoId, setSustituidoId] = useState("");
   const [submittingPonche, setSubmittingPonche] = useState(false);
   const [feedback, setFeedback] = useState<{
     ok: boolean;
@@ -189,6 +190,71 @@ export default function PoncheClient({
     return `${MESES_ES[dt.getMonth()] || ""} ${dt.getFullYear()}`;
   }, [fechaFin, hoy]);
 
+  // Reporte individual por maestro para impresión (1 hoja por maestro)
+  const reportesPorMaestro = useMemo(() => {
+    const tarifaMap = new Map(maestros.map((m) => [m.id, m.tarifa_hora || 0]));
+    const groups = new Map<
+      string,
+      {
+        profesorId: string;
+        profesorNombre: string;
+        tarifa: number;
+        registros: PoncheRecord[];
+        kpis: {
+          total: number;
+          aTiempo: number;
+          tarde: number;
+          ausente: number;
+          sinSalida: number;
+          sustituto: number;
+          totalHoras: number;
+          horasExtra: number;
+          importe: number;
+        };
+      }
+    >();
+
+    filteredRegistros.forEach((r) => {
+      const existing = groups.get(r.profesor_id) || {
+        profesorId: r.profesor_id,
+        profesorNombre: r.profesor_nombre,
+        tarifa: tarifaMap.get(r.profesor_id) || 0,
+        registros: [],
+        kpis: {
+          total: 0,
+          aTiempo: 0,
+          tarde: 0,
+          ausente: 0,
+          sinSalida: 0,
+          sustituto: 0,
+          totalHoras: 0,
+          horasExtra: 0,
+          importe: 0,
+        },
+      };
+      existing.registros.push(r);
+      existing.kpis.total += 1;
+      if (r.estado === "A_TIEMPO") existing.kpis.aTiempo += 1;
+      if (r.estado === "TARDE") existing.kpis.tarde += 1;
+      if (r.estado === "AUSENTE") existing.kpis.ausente += 1;
+      if (r.estado === "SIN_SALIDA" || (r.hora_entrada && !r.hora_salida && r.estado !== "AUSENTE")) {
+        existing.kpis.sinSalida += 1;
+      }
+      if (r.tipo === "SUSTITUTO") existing.kpis.sustituto += 1;
+      if (r.estado !== "AUSENTE") {
+        const hrs = Number(r.horas_trabajadas || 0);
+        existing.kpis.totalHoras += hrs;
+        if (r.tipo === "WORKSHOP" || r.tipo === "EXTRA") {
+          existing.kpis.horasExtra += hrs;
+        }
+        existing.kpis.importe = Math.round(existing.kpis.totalHoras * existing.tarifa * 100) / 100;
+      }
+      groups.set(r.profesor_id, existing);
+    });
+
+    return Array.from(groups.values()).sort((a, b) => a.profesorNombre.localeCompare(b.profesorNombre));
+  }, [filteredRegistros, maestros]);
+
   // Procesar ponche
   const handlePonchar = async (codeOverride?: string) => {
     const code = (codeOverride ?? pinInput).trim();
@@ -200,11 +266,13 @@ export default function PoncheClient({
       identificador: code,
       tipo: poncheTipo,
       observaciones: poncheObs,
+      sustituidoId: poncheTipo === "SUSTITUTO" ? sustituidoId || undefined : undefined,
     });
 
     setSubmittingPonche(false);
     setPinInput("");
     setPoncheObs("");
+    setSustituidoId("");
 
     if (res.success) {
       if (res.evento === "ENTRADA") {
@@ -406,34 +474,23 @@ export default function PoncheClient({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setKioscoOpen(true)}
+          <a
+            href="/admin/dashboard/ponche/kiosco"
+            target="_blank"
+            rel="noopener noreferrer"
             className="bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer transition"
           >
             <span className="material-symbols-outlined text-[17px]">lock_clock</span>
             <span>Abrir Modo Kiosco</span>
-          </button>
+          </a>
         </div>
       </div>
 
       {/* ================= TAB 1: CONTROL DE HORAS TRABAJADAS ================= */}
       {tab === "horas" && (
         <div className="space-y-6">
-          {/* Cabecera imprimible oficial (según anotaciones de Wilson) */}
-          <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
-            <div className="flex justify-between items-start">
-              <div>
-                <h1 className="text-2xl font-black text-slate-900">CROSSOVER CENTRO EDUCATIVO</h1>
-                <p className="text-xs text-slate-600">Trasciende con los mejores</p>
-              </div>
-              <div className="text-right">
-                <h2 className="text-lg font-black uppercase">Control de horas trabajadas</h2>
-                <p className="text-xs font-bold">Mes: {nombreMesHeader}</p>
-                <p className="text-xs text-slate-600">Período: {fechaInicio} al {fechaFin}</p>
-              </div>
-            </div>
-          </div>
+          {/* VISTA DE PANTALLA (Se oculta al imprimir para dar paso a las hojas individuales por maestro) */}
+          <div className="print:hidden space-y-6">
 
           {/* Filtros y Acciones (Oculto al imprimir) */}
           <div className="print:hidden bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -694,16 +751,139 @@ export default function PoncheClient({
             </div>
           </div>
 
-          {/* Bloque de firmas visible al imprimir */}
-          <div className="hidden print:grid grid-cols-2 gap-12 pt-16 text-center text-xs">
-            <div>
-              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Elaborado por</div>
-              <p className="text-slate-500">Nombre y firma</p>
-            </div>
-            <div>
-              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Revisado / Autorizado</div>
-              <p className="text-slate-500">Dirección o administración</p>
-            </div>
+          {/* FIN VISTA DE PANTALLA */}
+          </div>
+
+          {/* VISTA IMPRIMIBLE: 1 HOJA INDIVIDUAL POR MAESTRO (Formato oficial de Wilson) */}
+          <div className="hidden print:block">
+            {reportesPorMaestro.length === 0 ? (
+              <div className="p-8 text-center text-slate-500 text-sm">
+                No hay registros de ponche en el rango seleccionado para imprimir.
+              </div>
+            ) : (
+              reportesPorMaestro.map((rep, idx) => (
+                <section
+                  key={rep.profesorId}
+                  className={`space-y-4 ${idx < reportesPorMaestro.length - 1 ? "print:break-after-page" : ""}`}
+                >
+                  {/* Cabecera oficial por maestro */}
+                  <div className="border-b-2 border-slate-900 pb-3 flex justify-between items-start">
+                    <div>
+                      <h1 className="text-xl font-black text-slate-900">CROSSOVER CENTRO EDUCATIVO</h1>
+                      <p className="text-[11px] text-slate-600">Trasciende con los mejores</p>
+                      <p className="text-sm font-black text-slate-900 mt-2">
+                        Docente: <span className="underline">{rep.profesorNombre}</span>
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <h2 className="text-base font-black uppercase">Control de horas trabajadas</h2>
+                      <p className="text-xs font-bold">Mes: {nombreMesHeader}</p>
+                      <p className="text-[11px] text-slate-600">Período: {fechaInicio} al {fechaFin}</p>
+                    </div>
+                  </div>
+
+                  {/* Resumen individual del maestro */}
+                  <div className="grid grid-cols-7 gap-2 text-center">
+                    <div className="border border-slate-300 rounded-lg p-2">
+                      <p className="text-[9px] font-bold uppercase text-slate-500">Registros</p>
+                      <p className="text-sm font-black text-slate-900">{rep.kpis.total}</p>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-2">
+                      <p className="text-[9px] font-bold uppercase text-emerald-700">A Tiempo</p>
+                      <p className="text-sm font-black text-emerald-700">{rep.kpis.aTiempo}</p>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-2">
+                      <p className="text-[9px] font-bold uppercase text-amber-700">Tarde</p>
+                      <p className="text-sm font-black text-amber-700">{rep.kpis.tarde}</p>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-2">
+                      <p className="text-[9px] font-bold uppercase text-[#990000]">Ausente</p>
+                      <p className="text-sm font-black text-[#990000]">{rep.kpis.ausente}</p>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-2">
+                      <p className="text-[9px] font-bold uppercase text-slate-500">Sin Salida</p>
+                      <p className="text-sm font-black text-slate-700">{rep.kpis.sinSalida}</p>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-2">
+                      <p className="text-[9px] font-bold uppercase text-indigo-700">Sustituto</p>
+                      <p className="text-sm font-black text-indigo-700">{rep.kpis.sustituto}</p>
+                    </div>
+                    <div className="border border-slate-300 rounded-lg p-2 bg-slate-50">
+                      <p className="text-[9px] font-bold uppercase text-blue-700">Total Horas</p>
+                      <p className="text-sm font-black text-slate-900">{formatHoursHM(rep.kpis.totalHoras)}</p>
+                    </div>
+                  </div>
+
+                  {/* Tabla de marcaciones del maestro */}
+                  <table className="w-full text-left border-collapse text-[11px] border border-slate-300">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-300 text-[10px] font-bold uppercase text-slate-700">
+                        <th className="py-2 px-2.5 border-r border-slate-200">Fecha</th>
+                        <th className="py-2 px-2.5 border-r border-slate-200">Nivel / Materia</th>
+                        <th className="py-2 px-2 text-center border-r border-slate-200">Entrada</th>
+                        <th className="py-2 px-2 text-center border-r border-slate-200">Salida</th>
+                        <th className="py-2 px-2 text-center border-r border-slate-200">Horas</th>
+                        <th className="py-2 px-2 text-center border-r border-slate-200">Estado</th>
+                        <th className="py-2 px-2.5">Tipo / Observaciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {rep.registros.map((r) => (
+                        <tr key={r.id}>
+                          <td className="py-1.5 px-2.5 font-mono font-bold border-r border-slate-200 whitespace-nowrap">{r.fecha}</td>
+                          <td className="py-1.5 px-2.5 border-r border-slate-200">{r.nivel_materia || "Instituto"}</td>
+                          <td className="py-1.5 px-2 text-center font-mono border-r border-slate-200">{r.hora_entrada || "—"}</td>
+                          <td className="py-1.5 px-2 text-center font-mono border-r border-slate-200">{r.hora_salida || "—"}</td>
+                          <td className="py-1.5 px-2 text-center font-bold border-r border-slate-200">
+                            {r.horas_trabajadas > 0 ? formatHoursHM(r.horas_trabajadas) : "—"}
+                          </td>
+                          <td className="py-1.5 px-2 text-center font-bold border-r border-slate-200 whitespace-nowrap">
+                            {r.estado === "A_TIEMPO" ? "A tiempo" :
+                             r.estado === "TARDE" ? `Tarde ${r.minutos_tarde}m` :
+                             r.estado === "AUSENTE" ? "Ausente" : "Sin salida"}
+                          </td>
+                          <td className="py-1.5 px-2.5">
+                            {r.tipo !== "CLASE" ? `[${r.tipo}] ` : ""}{r.observaciones || "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {/* Totales de nómina del maestro */}
+                  <div className="flex justify-between items-center border border-slate-300 rounded-lg px-4 py-2.5 text-xs bg-slate-50">
+                    <div>
+                      <span className="font-bold text-slate-600">Horas Extra / Workshop:</span>{" "}
+                      <span className="font-black text-slate-900">{formatHoursHM(rep.kpis.horasExtra)}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600">Tarifa/h:</span>{" "}
+                      <span className="font-mono font-bold text-slate-900">
+                        {rep.tarifa > 0 ? `RD$ ${rep.tarifa.toLocaleString()}` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600">Total a Pagar:</span>{" "}
+                      <span className="font-black text-slate-900">
+                        {rep.kpis.importe > 0 ? `RD$ ${rep.kpis.importe.toLocaleString()}` : "—"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Firmas individuales */}
+                  <div className="grid grid-cols-2 gap-12 pt-14 text-center text-xs">
+                    <div>
+                      <div className="border-t border-slate-800 pt-2 font-bold uppercase">Elaborado por</div>
+                      <p className="text-slate-500">Nombre y firma</p>
+                    </div>
+                    <div>
+                      <div className="border-t border-slate-800 pt-2 font-bold uppercase">Revisado / Autorizado</div>
+                      <p className="text-slate-500">Dirección o administración</p>
+                    </div>
+                  </div>
+                </section>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -721,7 +901,10 @@ export default function PoncheClient({
               <button
                 key={tp}
                 type="button"
-                onClick={() => setPoncheTipo(tp)}
+                onClick={() => {
+                  setPoncheTipo(tp);
+                  if (tp !== "SUSTITUTO") setSustituidoId("");
+                }}
                 className={`px-3 py-1.5 rounded-xl border cursor-pointer transition ${
                   poncheTipo === tp
                     ? "bg-slate-900 text-white border-slate-900"
@@ -732,6 +915,26 @@ export default function PoncheClient({
               </button>
             ))}
           </div>
+
+          {poncheTipo === "SUSTITUTO" && (
+            <div className="text-left bg-indigo-50 border border-indigo-200 rounded-2xl p-3 space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase text-indigo-900">
+                ¿A cuál maestro titular estás sustituyendo?
+              </label>
+              <select
+                value={sustituidoId}
+                onChange={(e) => setSustituidoId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white border border-indigo-200 text-xs font-bold text-slate-900 focus:outline-none"
+              >
+                <option value="">Selecciona al maestro ausente...</option>
+                {maestros.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <form
             onSubmit={(e) => {

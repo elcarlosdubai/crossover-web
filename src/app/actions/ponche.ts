@@ -190,10 +190,12 @@ export async function registrarPoncheAction({
   identificador,
   tipo = "CLASE",
   observaciones,
+  sustituidoId,
 }: {
   identificador: string;
   tipo?: TipoPonche;
   observaciones?: string;
+  sustituidoId?: string;
 }) {
   try {
     await requireRole(ROLES_PONCHE);
@@ -259,12 +261,44 @@ export async function registrarPoncheAction({
     }
 
     // MARCAR ENTRADA
-    // Buscar si le toca un curso hoy para evaluar puntualidad
+    // Buscar las secciones del maestro que tocan hoy y elegir la más cercana a la hora actual
     const cursosHoy = maestro.cursos.filter(
       (c) => Array.isArray(c.dias_semana) && c.dias_semana.includes(now.dayNum)
     );
-    const cursoRef = cursosHoy[0] || maestro.cursos[0] || null;
-    const nivelMateria = cursoRef ? `${cursoRef.tipo || "Instituto"} · ${cursoRef.nombre}` : "Instituto · Inglés";
+
+    let cursoRef: (typeof cursosHoy)[0] | null = null;
+    if (cursosHoy.length > 0) {
+      // 1) En curso ahora, o 2) la hora_inicio más cercana a now.mins
+      const inCourse = cursosHoy.find((c) => {
+        const s = timeToMinutes(c.hora_inicio);
+        const e = timeToMinutes(c.hora_fin);
+        return s !== null && e !== null && now.mins >= s - 20 && now.mins <= e;
+      });
+      if (inCourse) {
+        cursoRef = inCourse;
+      } else {
+        cursoRef = [...cursosHoy].sort((a, b) => {
+          const sa = timeToMinutes(a.hora_inicio) ?? now.mins;
+          const sb = timeToMinutes(b.hora_inicio) ?? now.mins;
+          return Math.abs(sa - now.mins) - Math.abs(sb - now.mins);
+        })[0];
+      }
+    }
+
+    const titular = tipo === "SUSTITUTO" && sustituidoId
+      ? maestros.find((m) => m.id === sustituidoId)
+      : null;
+
+    let nivelMateria = cursoRef
+      ? `${cursoRef.tipo || "Instituto"} · ${cursoRef.nombre}`
+      : cursosHoy.length === 0 && tipo === "CLASE"
+      ? "Sin sección asignada hoy"
+      : "Instituto · Inglés";
+
+    if (titular) {
+      const titCurso = titular.cursos.find((c) => Array.isArray(c.dias_semana) && c.dias_semana.includes(now.dayNum)) || titular.cursos[0];
+      if (titCurso) nivelMateria = `${titCurso.tipo || "Instituto"} · ${titCurso.nombre}`;
+    }
 
     let estado: EstadoPonche = "A_TIEMPO";
     let minutosTarde = 0;
@@ -276,6 +310,13 @@ export async function registrarPoncheAction({
         minutosTarde = now.mins - startMins;
       }
     }
+
+    const defaultObs =
+      tipo === "WORKSHOP"
+        ? "OK WORKSHOP"
+        : titular
+        ? `Sustituto de ${titular.nombre}`
+        : null;
 
     const newRecord: PoncheRecord = {
       id: crypto.randomUUID(),
@@ -289,27 +330,67 @@ export async function registrarPoncheAction({
       estado,
       minutos_tarde: minutosTarde,
       nivel_materia: nivelMateria,
-      observaciones: observaciones?.trim() || (tipo === "WORKSHOP" ? "OK WORKSHOP" : null),
+      observaciones: observaciones?.trim() || defaultObs,
       created_at: new Date().toISOString(),
     };
 
+    // Si es sustituto, marcar al titular como AUSENTE cubierto si no tiene registro hoy
+    const titularRecord: PoncheRecord | null =
+      titular && !store.rows.some((r) => r.profesor_id === titular.id && r.fecha === now.fecha)
+        ? {
+            id: crypto.randomUUID(),
+            profesor_id: titular.id,
+            profesor_nombre: titular.nombre,
+            fecha: now.fecha,
+            hora_entrada: null,
+            hora_salida: null,
+            horas_trabajadas: 0,
+            tipo: "CLASE",
+            estado: "AUSENTE",
+            minutos_tarde: 0,
+            nivel_materia: nivelMateria,
+            observaciones: `Cubierto por ${maestro.nombre}`,
+            created_at: new Date().toISOString(),
+          }
+        : null;
+
     if (store.useTable) {
-      await supabase.from("ponches_docentes").insert({
-        id: newRecord.id,
-        profesor_id: newRecord.profesor_id,
-        profesor_nombre: newRecord.profesor_nombre,
-        fecha: newRecord.fecha,
-        hora_entrada: newRecord.hora_entrada,
-        hora_salida: null,
-        horas_trabajadas: 0,
-        tipo: newRecord.tipo,
-        estado: newRecord.estado,
-        minutos_tarde: newRecord.minutos_tarde,
-        nivel_materia: newRecord.nivel_materia,
-        observaciones: newRecord.observaciones,
-      });
+      const toInsert: any[] = [
+        {
+          id: newRecord.id,
+          profesor_id: newRecord.profesor_id,
+          profesor_nombre: newRecord.profesor_nombre,
+          fecha: newRecord.fecha,
+          hora_entrada: newRecord.hora_entrada,
+          hora_salida: null,
+          horas_trabajadas: 0,
+          tipo: newRecord.tipo,
+          estado: newRecord.estado,
+          minutos_tarde: newRecord.minutos_tarde,
+          nivel_materia: newRecord.nivel_materia,
+          observaciones: newRecord.observaciones,
+        },
+      ];
+      if (titularRecord) {
+        toInsert.push({
+          id: titularRecord.id,
+          profesor_id: titularRecord.profesor_id,
+          profesor_nombre: titularRecord.profesor_nombre,
+          fecha: titularRecord.fecha,
+          hora_entrada: null,
+          hora_salida: null,
+          horas_trabajadas: 0,
+          tipo: titularRecord.tipo,
+          estado: titularRecord.estado,
+          minutos_tarde: 0,
+          nivel_materia: titularRecord.nivel_materia,
+          observaciones: titularRecord.observaciones,
+        });
+      }
+      await supabase.from("ponches_docentes").insert(toInsert);
     } else {
-      await saveFallbackPonches([newRecord, ...store.rows]);
+      const next = titularRecord ? [newRecord, titularRecord, ...store.rows] : [newRecord, ...store.rows];
+      await saveFallbackPonches(next);
     }
 
     revalidatePath("/admin/dashboard/ponche");
@@ -320,6 +401,7 @@ export async function registrarPoncheAction({
       hora: now.hora24,
       estado,
       minutosTarde,
+      seccion: nivelMateria,
     };
   } catch (err: any) {
     return { success: false, error: err.message || "Error al registrar ponche." };

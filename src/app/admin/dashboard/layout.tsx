@@ -219,7 +219,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const hideSidebar = userRole === "recepcion" || userRole === "profesor";
+  const hideSidebar = userRole === "recepcion" || userRole === "profesor" || pathname.startsWith("/admin/dashboard/ponche/kiosco");
 
   return (
     <div className="min-h-screen bg-[#f8f9fa] flex relative selection:bg-[#990000] selection:text-white font-sans antialiased">
