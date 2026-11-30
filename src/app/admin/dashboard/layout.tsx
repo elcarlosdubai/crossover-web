@@ -219,7 +219,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const hideSidebar = userRole === "recepcion" || userRole === "profesor" || pathname.startsWith("/admin/dashboard/ponche/kiosco");
+  const isKioscoRoute = pathname.startsWith("/admin/dashboard/ponche/kiosco");
+  const hideSidebar = userRole === "recepcion" || userRole === "profesor" || isKioscoRoute;
 
   return (
     <div className="min-h-screen bg-[#f8f9fa] flex relative selection:bg-[#990000] selection:text-white font-sans antialiased">
@@ -432,7 +433,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#f8f9fa]">
-        {/* Header Móvil / Barra superior limpia en Recepción */}
+        {/* Header Móvil / Barra superior limpia en Recepción (oculto totalmente en Modo Kiosco) */}
+        {!isKioscoRoute && (
         <header className={`h-14 bg-white border-b border-gray-200/80 px-4 sm:px-6 flex justify-between items-center shrink-0 z-30 ${hideSidebar ? "" : "lg:hidden"}`}>
           <div className="flex items-center gap-3">
             {!hideSidebar && (
@@ -458,9 +460,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
+        )}
 
         {/* Lienzo interior con padding balanceado */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <div className={isKioscoRoute ? "flex-1 overflow-y-auto" : "flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"}>
           {children}
         </div>
       </main>
