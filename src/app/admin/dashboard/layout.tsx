@@ -399,7 +399,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               className="flex items-center gap-2.5 min-w-0 text-left flex-1 cursor-pointer group"
               title="Ver y Editar Mi Perfil"
             >
-              <div className="w-8 h-8 rounded-full bg-linear-to-tr from-[#990000] to-red-700 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs group-hover:ring-2 ring-[#990000]/30 transition-all">
+              <div className="w-8 h-8 rounded-full bg-[#990000] bg-gradient-to-tr from-[#990000] to-red-700 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs group-hover:ring-2 ring-[#990000]/30 transition-all">
                 {(userName || "U").charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
@@ -470,7 +470,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           <div className="bg-white rounded-3xl max-w-md w-full border border-gray-200 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
             
             {/* Header del Perfil con Banner */}
-            <div className="bg-linear-to-r from-gray-900 via-gray-950 to-black text-white p-6 relative">
+            <div className="bg-slate-900 bg-gradient-to-r from-gray-900 via-gray-950 to-black text-white p-6 relative">
               <button
                 onClick={() => setPerfilModalOpen(false)}
                 className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
@@ -479,7 +479,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
 
               <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-linear-to-tr from-[#990000] to-red-600 text-white flex items-center justify-center font-black text-2xl shadow-lg shrink-0 border-2 border-white/20">
+                <div className="w-14 h-14 rounded-2xl bg-[#990000] bg-gradient-to-tr from-[#990000] to-red-600 text-white flex items-center justify-center font-black text-2xl shadow-lg shrink-0 border-2 border-white/20">
                   {(userName || "U").charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0">
