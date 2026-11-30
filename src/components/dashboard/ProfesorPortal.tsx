@@ -47,6 +47,43 @@ function isDateValidForCurso(fechaIso: string, diasSemana?: number[]): boolean {
   return diasSemana.includes(dt.getUTCDay());
 }
 
+function toMinutes(timeStr?: string | null): number | null {
+  if (!timeStr) return null;
+  const [h, m] = timeStr.split(":").map(Number);
+  if (isNaN(h) || isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function pickBestCursoForNow(list: any[], todayDayNum: number): any {
+  if (!list || list.length === 0) return null;
+  const now = new Date();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+
+  const todayCursos = list.filter(
+    (c: any) => Array.isArray(c.dias_semana) && c.dias_semana.includes(todayDayNum)
+  );
+  if (todayCursos.length === 0) return list[0];
+
+  // 1. En curso ahora (con 15 min de margen antes)
+  const inProgress = todayCursos.find((c: any) => {
+    const start = toMinutes(c.hora_inicio);
+    const end = toMinutes(c.hora_fin);
+    if (start === null || end === null) return false;
+    return nowMins >= start - 15 && nowMins <= end;
+  });
+  if (inProgress) return inProgress;
+
+  // 2. Próximo en empezar hoy
+  const upcoming = todayCursos
+    .map((c: any) => ({ c, start: toMinutes(c.hora_inicio) }))
+    .filter((x) => x.start !== null && x.start >= nowMins)
+    .sort((a, b) => (a.start as number) - (b.start as number));
+  if (upcoming.length > 0) return upcoming[0].c;
+
+  // 3. Cualquiera de hoy
+  return todayCursos[0];
+}
+
 type EstadoAsistencia = "PRESENTE" | "TARDANZA" | "AUSENTE" | "EXCUSADO";
 type MainTab = "asistencia" | "sabana" | "notas" | "estudiantes";
 type ExpedienteTab = "resumen" | "calificaciones" | "asistencia";
@@ -143,9 +180,8 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
     }
 
     if (data && data.length > 0) {
-      // Priorizar el primer curso que toque hoy
-      const hoyCurso = data.find((c: any) => Array.isArray(c.dias_semana) && c.dias_semana.includes(todayDayNum));
-      const targetCurso = hoyCurso || data[0];
+      // Priorizar el curso por día y hora actual
+      const targetCurso = pickBestCursoForNow(data, todayDayNum) || data[0];
       const targetFecha = getNearestValidClassDate(targetCurso.dias_semana, todayIso);
       setActiveCursoId(targetCurso.id);
       setListaFecha(targetFecha);
@@ -158,15 +194,22 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
     loadCursos();
   }, [userEmail, userRole]);
 
-  // Cargar estudiantes, asistencias y notas de un curso
+  // Cargar estudiantes, asistencias y notas de un curso (sin bloquear por sábana mensual)
   const loadCursoDetalleAndSabana = async (cursoId: string, fecha: string, anio: number, mes: number) => {
     setLoadingDetalle(true);
     setLoadingSabana(true);
 
-    const [detalleRes, sabanaRes] = await Promise.all([
-      getDetalleCursoDocente(cursoId, fecha),
-      getSabanaAsistenciaCurso(cursoId, anio, mes),
-    ]);
+    // Disparar sábana en paralelo sin bloquear la vista principal del aula
+    const sabanaPromise = getSabanaAsistenciaCurso(cursoId, anio, mes).then((sabanaRes) => {
+      if (sabanaRes?.success) {
+        setSabanaData(sabanaRes);
+      } else {
+        setSabanaData(null);
+      }
+      setLoadingSabana(false);
+    });
+
+    const detalleRes = await getDetalleCursoDocente(cursoId, fecha);
 
     if (detalleRes) {
       setCursoDetalle(detalleRes.curso);
@@ -195,14 +238,8 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
       setNotasDraft(nDraft);
     }
 
-    if (sabanaRes?.success) {
-      setSabanaData(sabanaRes);
-    } else {
-      setSabanaData(null);
-    }
-
     setLoadingDetalle(false);
-    setLoadingSabana(false);
+    void sabanaPromise;
   };
 
   const handleChangeCurso = async (newCursoId: string) => {
@@ -799,7 +836,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
               {/* ================= PESTAÑA 1: PASE DE LISTA RÁPIDO ================= */}
               {mainTab === "asistencia" && (
                 <div className="space-y-4">
-                  {!isDateValidForCurso(listaFecha, cursoDetalle?.dias_semana) && (
+                  {!isDateValidForCurso(listaFecha, cursoDetalle?.dias_semana) ? (
                     <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-amber-900">
                         Este curso se imparte los <strong>{formatDias(cursoDetalle?.dias_semana)}</strong>. La fecha seleccionada ({listaFecha}) está fuera de su horario regular.
@@ -812,7 +849,13 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
                         Ir al último día de clase
                       </button>
                     </div>
-                  )}
+                  ) : !isDateValidForCurso(todayIso, cursoDetalle?.dias_semana) ? (
+                    <div className="bg-sky-50 border border-sky-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-sky-900">
+                        Hoy no hay clase programada para este grupo (horario: <strong>{formatDias(cursoDetalle?.dias_semana)}</strong>). Mostrando el último día de clase: <strong className="font-mono">{listaFecha}</strong>.
+                      </span>
+                    </div>
+                  ) : null}
 
                   {/* Barra de Acciones */}
                   <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
@@ -1613,26 +1656,32 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
                             {expedienteData?.metricas?.pctAsistencia ?? 100}%
                           </p>
                           <p className="text-[10px] text-slate-400 mt-0.5">
-                            {expedienteData?.metricas?.totalClases ?? 0} clases evaluadas
+                            {expedienteData?.metricas?.totalAsistencias ?? 0} clases evaluadas
                           </p>
                         </div>
                         <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/90 text-center">
                           <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase">Promedio General</span>
                           <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-0.5">
-                            {expedienteData?.metricas?.promedioNotas !== null && expedienteData?.metricas?.promedioNotas !== undefined
-                              ? `${expedienteData.metricas.promedioNotas} / 100`
+                            {expedienteData?.metricas?.notaPonderada !== null && expedienteData?.metricas?.notaPonderada !== undefined
+                              ? `${expedienteData.metricas.notaPonderada} / 100`
                               : "Sin notas"}
                           </p>
-                          <span className="inline-block mt-0.5 px-2 py-0.2 text-[10px] font-black rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Evaluación activa
+                          <span className={`inline-block mt-0.5 px-2 py-0.5 text-[10px] font-black rounded-md border ${
+                            (expedienteData?.metricas?.notaPonderada || 0) >= 70
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-rose-50 text-rose-700 border-rose-200"
+                          }`}>
+                            {(expedienteData?.metricas?.notaPonderada || 0) >= 70 ? "Aprobado" : "Evaluación"}
                           </span>
                         </div>
                         <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/90 text-center">
-                          <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase">Faltas Injustificadas</span>
+                          <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase">Ausencias</span>
                           <p className="text-2xl sm:text-3xl font-black text-rose-600 mt-0.5">
-                            {expedienteData?.metricas?.faltasInjustificadas ?? 0}
+                            {expedienteData?.metricas?.ausencias ?? 0}
                           </p>
-                          <p className="text-[10px] text-slate-400 mt-0.5">Reportadas a Recepción</p>
+                          <p className="text-[10px] text-slate-400 mt-0.5">
+                            {expedienteData?.metricas?.presentes ?? 0} asistencias
+                          </p>
                         </div>
                       </div>
 
@@ -1669,22 +1718,22 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
                       {/* Observaciones del Maestro */}
                       <div className="space-y-2">
                         <h4 className="text-xs font-black uppercase text-slate-700 tracking-wider">Observaciones Registradas</h4>
-                        {(expedienteData?.observaciones || []).length === 0 ? (
+                        {(expedienteData?.observacionesDocentes || []).length === 0 ? (
                           <div className="p-4 bg-slate-50 rounded-2xl text-xs text-slate-400 text-center">
                             Sin observaciones previas registradas para este alumno.
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            {expedienteData.observaciones.map((obs: any) => (
+                            {expedienteData.observacionesDocentes.map((obs: any) => (
                               <div key={obs.id} className="bg-white border border-slate-200 rounded-2xl p-3 space-y-1 text-xs">
                                 <div className="flex items-center justify-between text-[11px] text-slate-400">
-                                  <span className="font-bold text-slate-700">{obs.responsable || "Profesor"}</span>
+                                  <span className="font-bold text-slate-700">{obs.autor || obs.responsable || "Profesor"}</span>
                                   <span className="font-mono">
                                     {new Date(obs.created_at).toLocaleDateString("es-DO", { day: "numeric", month: "short" })}
                                   </span>
                                 </div>
                                 <p className="text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
-                                  {obs.contenido_preview}
+                                  {obs.observacion || obs.contenido_preview}
                                 </p>
                               </div>
                             ))}
@@ -1734,35 +1783,41 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
                   {/* SUB-TAB 2: CALIFICACIONES */}
                   {activeExpTab === "calificaciones" && (
                     <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white">
-                      {(expedienteData?.calificaciones || []).length === 0 ? (
+                      {(expedienteData?.criteriosConNotas || []).length === 0 ? (
                         <div className="p-8 text-center text-xs text-slate-500">Sin calificaciones registradas todavía.</div>
                       ) : (
                         <table className="w-full text-left text-xs border-collapse min-w-[360px]">
                           <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
                             <tr>
-                              <th className="py-3 px-3">Criterio / Evaluación</th>
-                              <th className="py-3 px-2 text-center">Período</th>
-                              <th className="py-3 px-2 text-center">Nota</th>
-                              <th className="py-3 px-3 text-center">Estado</th>
+                              <th className="py-3 px-4">Criterio / Evaluación</th>
+                              <th className="py-3 px-2 text-center">Valor Máx.</th>
+                              <th className="py-3 px-2 text-center">Puntos Obtenidos</th>
+                              <th className="py-3 px-4 text-center">Rendimiento</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {expedienteData.calificaciones.map((cal: any, idx: number) => {
-                              const val = Number(cal.calificacion ?? cal.nota ?? 0);
+                            {expedienteData.criteriosConNotas.map((crit: any, idx: number) => {
+                              const val = crit.calificacion !== null && crit.calificacion !== undefined ? Number(crit.calificacion) : null;
+                              const maxPts = Number(crit.porcentaje) || 20;
+                              const ok = val !== null && (val / maxPts) >= 0.7;
                               return (
-                                <tr key={idx} className="hover:bg-slate-50/60">
-                                  <td className="py-2.5 px-3 font-bold text-slate-800">
-                                    {cal.criterio?.nombre || "Evaluación"}
+                                <tr key={crit.id || idx} className="hover:bg-slate-50/60">
+                                  <td className="py-2.5 px-4 font-bold text-slate-800">{crit.nombre}</td>
+                                  <td className="py-2.5 px-2 text-center font-mono text-slate-500">{maxPts} pts</td>
+                                  <td className="py-2.5 px-2 text-center font-black text-slate-900">
+                                    {val !== null ? `${val} pts` : "Pendiente"}
                                   </td>
-                                  <td className="py-2.5 px-2 text-center font-mono">P-{cal.periodo || 1}</td>
-                                  <td className="py-2.5 px-2 text-center font-black text-slate-900">{val} pts</td>
-                                  <td className="py-2.5 px-3 text-center">
+                                  <td className="py-2.5 px-4 text-center">
                                     <span
                                       className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                                        val >= 70 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                                        val === null
+                                          ? "bg-slate-100 text-slate-500"
+                                          : ok
+                                          ? "bg-emerald-50 text-emerald-700"
+                                          : "bg-rose-50 text-rose-700"
                                       }`}
                                     >
-                                      {val >= 70 ? "Aprobado" : "Reprobado"}
+                                      {val === null ? "Sin calificar" : ok ? "Aprobado" : "Bajo"}
                                     </span>
                                   </td>
                                 </tr>
@@ -1777,7 +1832,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
                   {/* SUB-TAB 3: ASISTENCIA */}
                   {activeExpTab === "asistencia" && (
                     <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white">
-                      {(expedienteData?.asistencias || []).length === 0 ? (
+                      {(expedienteData?.historialAsistencias || []).length === 0 ? (
                         <div className="p-8 text-center text-xs text-slate-500">Sin registros de asistencia previos.</div>
                       ) : (
                         <table className="w-full text-left text-xs border-collapse min-w-[380px]">
@@ -1789,7 +1844,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole, initialC
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {expedienteData.asistencias.map((as: any, idx: number) => (
+                            {expedienteData.historialAsistencias.map((as: any, idx: number) => (
                               <tr key={idx} className="hover:bg-slate-50/60">
                                 <td className="py-2.5 px-3 font-bold text-slate-800">{as.fecha}</td>
                                 <td className="py-2.5 px-2 text-center">
