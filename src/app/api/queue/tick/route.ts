@@ -26,9 +26,15 @@ function isSafeBusinessHourRD(): boolean {
 export async function POST(req: Request) {
   try {
     const apiSecret = process.env.WHATSAPP_API_SECRET || "";
+    const cronSecret = process.env.CRON_SECRET || "";
     const provided = req.headers.get("x-api-secret") || "";
+    const authHeader = req.headers.get("authorization") || "";
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
 
-    if (!apiSecret || provided !== apiSecret) {
+    const validApi = Boolean(apiSecret && provided === apiSecret);
+    const validCron = Boolean(cronSecret && bearer === cronSecret);
+
+    if (!validApi && !validCron) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
