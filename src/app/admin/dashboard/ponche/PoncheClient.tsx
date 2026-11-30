@@ -1,0 +1,1110 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  PoncheRecord,
+  MaestroPoncheConfig,
+  TipoPonche,
+  EstadoPonche,
+  getPoncheDashboardData,
+  registrarPoncheAction,
+  guardarRegistroPoncheManualAction,
+  eliminarPoncheAction,
+  actualizarConfigMaestroPoncheAction,
+  validarSalidaKioscoAction,
+} from "@/app/actions/ponche";
+import PaginationBar from "@/components/ui/PaginationBar";
+
+interface PoncheClientProps {
+  initialMaestros: MaestroPoncheConfig[];
+  initialRegistros: PoncheRecord[];
+  hoy: string;
+}
+
+const MESES_ES = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
+function formatHoursHM(dec: number): string {
+  const totalMins = Math.round((dec || 0) * 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+export default function PoncheClient({
+  initialMaestros,
+  initialRegistros,
+  hoy,
+}: PoncheClientProps) {
+  const [tab, setTab] = useState<"horas" | "estacion" | "config">("horas");
+  const [maestros, setMaestros] = useState<MaestroPoncheConfig[]>(initialMaestros);
+  const [registros, setRegistros] = useState<PoncheRecord[]>(initialRegistros);
+
+  // Filtros Control de Horas
+  const nowObj = new Date(`${hoy}T12:00:00`);
+  const firstDayMonth = `${hoy.slice(0, 7)}-01`;
+  const [fechaInicio, setFechaInicio] = useState(firstDayMonth);
+  const [fechaFin, setFechaFin] = useState(hoy);
+  const [profesorFilter, setProfesorFilter] = useState("todos");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
+
+  // Modo Kiosco (Pantalla bloqueada)
+  const [kioscoOpen, setKioscoOpen] = useState(false);
+  const [clockStr, setClockStr] = useState("");
+  const [pinInput, setPinInput] = useState("");
+  const [poncheTipo, setPoncheTipo] = useState<TipoPonche>("CLASE");
+  const [poncheObs, setPoncheObs] = useState("");
+  const [submittingPonche, setSubmittingPonche] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    ok: boolean;
+    title: string;
+    detail: string;
+  } | null>(null);
+
+  // Desbloqueo Kiosco
+  const [unlockModal, setUnlockModal] = useState(false);
+  const [unlockPass, setUnlockPass] = useState("");
+  const [unlockErr, setUnlockErr] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+
+  // Cámara QR opcional en Kiosco
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // Modal registro/edición manual
+  const [manualModal, setManualModal] = useState(false);
+  const [manualForm, setManualForm] = useState<{
+    id?: string;
+    profesor_id: string;
+    profesor_nombre: string;
+    fecha: string;
+    hora_entrada: string;
+    hora_salida: string;
+    tipo: TipoPonche;
+    estado: EstadoPonche;
+    minutos_tarde: number;
+    observaciones: string;
+  }>({
+    profesor_id: initialMaestros[0]?.id || "",
+    profesor_nombre: initialMaestros[0]?.nombre || "",
+    fecha: hoy,
+    hora_entrada: "09:00",
+    hora_salida: "12:00",
+    tipo: "CLASE",
+    estado: "A_TIEMPO",
+    minutos_tarde: 0,
+    observaciones: "OK",
+  });
+  const [savingManual, setSavingManual] = useState(false);
+
+  // Edición inline de PIN / Tarifa
+  const [editingCfg, setEditingCfg] = useState<Record<string, { codigo: string; pin: string; tarifa: string }>>({});
+  const [savingCfgId, setSavingCfgId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const updateClock = () => {
+      const s = new Intl.DateTimeFormat("es-DO", {
+        timeZone: "America/Santo_Domingo",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+      }).format(new Date());
+      setClockStr(s);
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const refreshAll = async () => {
+    const res = await getPoncheDashboardData();
+    if (res.success) {
+      setMaestros(res.maestros);
+      setRegistros(res.registros);
+    }
+  };
+
+  // Registros filtrados
+  const filteredRegistros = useMemo(() => {
+    return registros.filter((r) => {
+      if (fechaInicio && r.fecha < fechaInicio) return false;
+      if (fechaFin && r.fecha > fechaFin) return false;
+      if (profesorFilter !== "todos" && r.profesor_id !== profesorFilter) return false;
+      return true;
+    });
+  }, [registros, fechaInicio, fechaFin, profesorFilter]);
+
+  const paginatedRegistros = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredRegistros.slice(start, start + PAGE_SIZE);
+  }, [filteredRegistros, page]);
+
+  // Métricas resumen (alineadas al formato de Wilson)
+  const kpis = useMemo(() => {
+    const total = filteredRegistros.length;
+    const aTiempo = filteredRegistros.filter((r) => r.estado === "A_TIEMPO").length;
+    const tarde = filteredRegistros.filter((r) => r.estado === "TARDE").length;
+    const ausente = filteredRegistros.filter((r) => r.estado === "AUSENTE").length;
+    const sinSalida = filteredRegistros.filter((r) => r.estado === "SIN_SALIDA" || (r.hora_entrada && !r.hora_salida && r.estado !== "AUSENTE")).length;
+    const sustituto = filteredRegistros.filter((r) => r.tipo === "SUSTITUTO").length;
+    const totalHoras = filteredRegistros.reduce((acc, r) => acc + Number(r.horas_trabajadas || 0), 0);
+    return { total, aTiempo, tarde, ausente, sinSalida, sustituto, totalHoras };
+  }, [filteredRegistros]);
+
+  // Resumen agrupado por maestro
+  const resumenPorMaestro = useMemo(() => {
+    const map = new Map<string, { id: string; nombre: string; dias: number; horas: number; extra: number; tarifa: number; importe: number }>();
+    const tarifaMap = new Map(maestros.map((m) => [m.id, m.tarifa_hora || 0]));
+
+    filteredRegistros.forEach((r) => {
+      if (r.estado === "AUSENTE") return;
+      const prev = map.get(r.profesor_id) || {
+        id: r.profesor_id,
+        nombre: r.profesor_nombre,
+        dias: 0,
+        horas: 0,
+        extra: 0,
+        tarifa: tarifaMap.get(r.profesor_id) || 0,
+        importe: 0,
+      };
+      const hrs = Number(r.horas_trabajadas || 0);
+      prev.dias += 1;
+      prev.horas += hrs;
+      if (r.tipo === "WORKSHOP" || r.tipo === "EXTRA") {
+        prev.extra += hrs;
+      }
+      prev.importe = Math.round(prev.horas * prev.tarifa * 100) / 100;
+      map.set(r.profesor_id, prev);
+    });
+    return Array.from(map.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }, [filteredRegistros, maestros]);
+
+  const nombreMesHeader = useMemo(() => {
+    const dt = new Date(`${fechaFin || hoy}T12:00:00`);
+    return `${MESES_ES[dt.getMonth()] || ""} ${dt.getFullYear()}`;
+  }, [fechaFin, hoy]);
+
+  // Procesar ponche
+  const handlePonchar = async (codeOverride?: string) => {
+    const code = (codeOverride ?? pinInput).trim();
+    if (!code || submittingPonche) return;
+    setSubmittingPonche(true);
+    setFeedback(null);
+
+    const res = await registrarPoncheAction({
+      identificador: code,
+      tipo: poncheTipo,
+      observaciones: poncheObs,
+    });
+
+    setSubmittingPonche(false);
+    setPinInput("");
+    setPoncheObs("");
+
+    if (res.success) {
+      if (res.evento === "ENTRADA") {
+        setFeedback({
+          ok: true,
+          title: `Entrada Registrada · ${res.maestro}`,
+          detail: `${res.hora} · ${res.estado === "TARDE" ? `Tarde (${res.minutosTarde} min)` : "A tiempo"}`,
+        });
+      } else {
+        setFeedback({
+          ok: true,
+          title: `Salida Registrada · ${res.maestro}`,
+          detail: `${res.hora} · Total trabajado: ${res.horasTrabajadas} hrs`,
+        });
+      }
+      await refreshAll();
+    } else {
+      setFeedback({
+        ok: false,
+        title: "No se pudo registrar",
+        detail: res.error || "Código o PIN no reconocido.",
+      });
+    }
+  };
+
+  // Cámara QR (usa BarcodeDetector nativo si está disponible en Chrome/Edge/Android)
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      }, 100);
+
+      const BarcodeDetectorClass = (window as any).BarcodeDetector;
+      if (BarcodeDetectorClass) {
+        const detector = new BarcodeDetectorClass({ formats: ["qr_code", "code_128", "code_39"] });
+        const scanInterval = setInterval(async () => {
+          if (!videoRef.current || !streamRef.current) {
+            clearInterval(scanInterval);
+            return;
+          }
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              clearInterval(scanInterval);
+              stopCamera();
+              await handlePonchar(codes[0].rawValue);
+            }
+          } catch {
+            // ignorar frame
+          }
+        }, 600);
+      }
+    } catch {
+      alert("No se pudo acceder a la cámara. Usa el PIN o código en el teclado.");
+    }
+  };
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
+  const handleSaveManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingManual(true);
+    const prof = maestros.find((m) => m.id === manualForm.profesor_id);
+    const res = await guardarRegistroPoncheManualAction({
+      ...manualForm,
+      profesor_nombre: prof?.nombre || manualForm.profesor_nombre,
+      hora_entrada: manualForm.estado === "AUSENTE" ? null : manualForm.hora_entrada,
+      hora_salida: manualForm.estado === "AUSENTE" || manualForm.estado === "SIN_SALIDA" ? null : manualForm.hora_salida,
+    });
+    setSavingManual(false);
+    if (res.success) {
+      setManualModal(false);
+      await refreshAll();
+    } else {
+      alert("Error: " + res.error);
+    }
+  };
+
+  const handleUnlockKiosco = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUnlocking(true);
+    setUnlockErr("");
+    const res = await validarSalidaKioscoAction(unlockPass);
+    setUnlocking(false);
+    if (res.success) {
+      stopCamera();
+      setUnlockModal(false);
+      setUnlockPass("");
+      setKioscoOpen(false);
+    } else {
+      setUnlockErr(res.error || "Contraseña incorrecta.");
+    }
+  };
+
+  const handleSaveMaestroCfg = async (m: MaestroPoncheConfig) => {
+    const draft = editingCfg[m.id] || {
+      codigo: m.codigo_ponche,
+      pin: m.pin_ponche,
+      tarifa: String(m.tarifa_hora || 0),
+    };
+    setSavingCfgId(m.id);
+    const res = await actualizarConfigMaestroPoncheAction({
+      profesorId: m.id,
+      codigoPonche: draft.codigo,
+      pinPonche: draft.pin,
+      tarifaHora: Number(draft.tarifa) || 0,
+    });
+    setSavingCfgId(null);
+    if (res.success) {
+      await refreshAll();
+      alert(`Configuración de ${m.nombre} guardada.`);
+    } else {
+      alert("Error: " + res.error);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = ["Fecha", "Maestro", "Nivel/Materia", "Entrada", "Salida", "Horas", "Tipo", "Estado", "Observaciones"];
+    const lines = [
+      headers.join(","),
+      ...filteredRegistros.map((r) =>
+        [
+          r.fecha,
+          `"${r.profesor_nombre}"`,
+          `"${r.nivel_materia || ""}"`,
+          r.hora_entrada || "",
+          r.hora_salida || "",
+          r.horas_trabajadas,
+          r.tipo,
+          r.estado === "AUSENTE" ? "Ausente" : r.estado,
+          `"${(r.observaciones || "").replace(/"/g, "'")}"`,
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `control-horas-trabajadas-${fechaInicio}-al-${fechaFin}.csv`;
+    a.click();
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6 pb-12">
+      {/* HEADER PRINCIPAL (Se oculta al imprimir) */}
+      <div className="print:hidden bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            Control de Horas Trabajadas &amp; Ponche
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Registro de entradas, salidas, horas de nómina y estación Modo Kiosco para maestros.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setTab("horas")}
+              className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
+                tab === "horas" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+              }`}
+            >
+              Control de Horas
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("estacion")}
+              className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
+                tab === "estacion" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+              }`}
+            >
+              Estación Ponche
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("config")}
+              className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${
+                tab === "config" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+              }`}
+            >
+              PINs &amp; Tarifas
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setKioscoOpen(true)}
+            className="bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <span className="material-symbols-outlined text-[17px]">lock_clock</span>
+            <span>Abrir Modo Kiosco</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ================= TAB 1: CONTROL DE HORAS TRABAJADAS ================= */}
+      {tab === "horas" && (
+        <div className="space-y-6">
+          {/* Cabecera imprimible oficial (según anotaciones de Wilson) */}
+          <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
+            <div className="flex justify-between items-start">
+              <div>
+                <h1 className="text-2xl font-black text-slate-900">CROSSOVER CENTRO EDUCATIVO</h1>
+                <p className="text-xs text-slate-600">Trasciende con los mejores</p>
+              </div>
+              <div className="text-right">
+                <h2 className="text-lg font-black uppercase">Control de horas trabajadas</h2>
+                <p className="text-xs font-bold">Mes: {nombreMesHeader}</p>
+                <p className="text-xs text-slate-600">Período: {fechaInicio} al {fechaFin}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Filtros y Acciones (Oculto al imprimir) */}
+          <div className="print:hidden bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <span className="text-slate-400 font-bold">Desde:</span>
+                <input
+                  type="date"
+                  value={fechaInicio}
+                  onChange={(e) => { setPage(1); setFechaInicio(e.target.value); }}
+                  className="bg-transparent font-bold text-slate-900 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <span className="text-slate-400 font-bold">Hasta:</span>
+                <input
+                  type="date"
+                  value={fechaFin}
+                  onChange={(e) => { setPage(1); setFechaFin(e.target.value); }}
+                  className="bg-transparent font-bold text-slate-900 focus:outline-none"
+                />
+              </div>
+              <select
+                value={profesorFilter}
+                onChange={(e) => { setPage(1); setProfesorFilter(e.target.value); }}
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 focus:outline-none"
+              >
+                <option value="todos">Todos los maestros</option>
+                {maestros.map((m) => (
+                  <option key={m.id} value={m.id}>{m.nombre}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setManualForm({
+                    profesor_id: maestros[0]?.id || "",
+                    profesor_nombre: maestros[0]?.nombre || "",
+                    fecha: hoy,
+                    hora_entrada: "09:00",
+                    hora_salida: "12:00",
+                    tipo: "CLASE",
+                    estado: "A_TIEMPO",
+                    minutos_tarde: 0,
+                    observaciones: "OK",
+                  });
+                  setManualModal(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">add</span>
+                <span>Registro Manual</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">download</span>
+                <span>Excel / CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">print</span>
+                <span>Imprimir Reporte</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 6 Tarjetas Resumen */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
+              <span className="text-[10px] font-bold text-slate-400 uppercase">Registros</span>
+              <p className="text-2xl font-black text-slate-900 mt-1">{kpis.total}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
+              <span className="text-[10px] font-bold text-emerald-600 uppercase">A Tiempo</span>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{kpis.aTiempo}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
+              <span className="text-[10px] font-bold text-amber-600 uppercase">Tarde</span>
+              <p className="text-2xl font-black text-amber-700 mt-1">{kpis.tarde}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
+              <span className="text-[10px] font-bold text-rose-600 uppercase">Ausente</span>
+              <p className="text-2xl font-black text-[#990000] mt-1">{kpis.ausente}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
+              <span className="text-[10px] font-bold text-slate-500 uppercase">Sin Salida</span>
+              <p className="text-2xl font-black text-slate-700 mt-1">{kpis.sinSalida}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
+              <span className="text-[10px] font-bold text-blue-600 uppercase">Total Horas</span>
+              <p className="text-xl font-black text-slate-900 mt-1">{formatHoursHM(kpis.totalHoras)}</p>
+            </div>
+          </div>
+
+          {/* Tabla Detalle de Marcaciones */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">Detalle de Marcaciones · {nombreMesHeader}</h2>
+                <p className="text-xs text-slate-500">Entradas, salidas, horas trabajadas y observaciones</p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-400">
+                    <th className="py-3 px-4">Fecha</th>
+                    <th className="py-3 px-4">Maestro</th>
+                    <th className="py-3 px-4">Nivel / Materia</th>
+                    <th className="py-3 px-3 text-center">Entrada</th>
+                    <th className="py-3 px-3 text-center">Salida</th>
+                    <th className="py-3 px-3 text-center">Horas</th>
+                    <th className="py-3 px-3 text-center">Estado</th>
+                    <th className="py-3 px-4">Nota / Tipo</th>
+                    <th className="py-3 px-4 text-right print:hidden">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedRegistros.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-10 text-center text-slate-400">
+                        No hay ponches registrados en este período todavía.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedRegistros.map((r) => (
+                      <tr key={r.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">{r.fecha}</td>
+                        <td className="py-3 px-4 font-bold text-slate-900">{r.profesor_nombre}</td>
+                        <td className="py-3 px-4 text-slate-500">{r.nivel_materia || "Instituto"}</td>
+                        <td className="py-3 px-3 text-center font-mono">{r.hora_entrada || "—"}</td>
+                        <td className="py-3 px-3 text-center font-mono">{r.hora_salida || "—"}</td>
+                        <td className="py-3 px-3 text-center font-bold text-slate-900">
+                          {r.horas_trabajadas > 0 ? formatHoursHM(r.horas_trabajadas) : "—"}
+                        </td>
+                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                            r.estado === "A_TIEMPO" ? "bg-emerald-50 text-emerald-700" :
+                            r.estado === "TARDE" ? "bg-amber-50 text-amber-800" :
+                            r.estado === "AUSENTE" ? "bg-rose-50 text-[#990000]" :
+                            "bg-slate-100 text-slate-700"
+                          }`}>
+                            {r.estado === "A_TIEMPO" ? "A tiempo" :
+                             r.estado === "TARDE" ? `Tarde ${r.minutos_tarde}m` :
+                             r.estado === "AUSENTE" ? "Ausente" : "Sin salida"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-600">
+                          {r.tipo !== "CLASE" && (
+                            <span className="text-[10px] font-black uppercase bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded mr-1">
+                              {r.tipo}
+                            </span>
+                          )}
+                          {r.observaciones || "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap print:hidden">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualForm({
+                                id: r.id,
+                                profesor_id: r.profesor_id,
+                                profesor_nombre: r.profesor_nombre,
+                                fecha: r.fecha,
+                                hora_entrada: r.hora_entrada || "09:00",
+                                hora_salida: r.hora_salida || "12:00",
+                                tipo: r.tipo,
+                                estado: r.estado,
+                                minutos_tarde: r.minutos_tarde || 0,
+                                observaciones: r.observaciones || "",
+                              });
+                              setManualModal(true);
+                            }}
+                            className="text-slate-600 hover:text-[#990000] font-bold mr-2 cursor-pointer"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (confirm("¿Eliminar este registro de ponche?")) {
+                                await eliminarPoncheAction(r.id);
+                                await refreshAll();
+                              }
+                            }}
+                            className="text-rose-600 hover:underline font-bold cursor-pointer"
+                          >
+                            Borrar
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="print:hidden">
+            <PaginationBar
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={filteredRegistros.length}
+              onPageChange={setPage}
+              label="marcaciones"
+            />
+          </div>
+
+          {/* Resumen de Horas por Maestro (Para Nómina) */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100">
+              <h2 className="text-sm font-extrabold text-slate-900">Resumen de Horas por Maestro</h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-400">
+                    <th className="py-3 px-5">Maestro</th>
+                    <th className="py-3 px-4 text-center">Días</th>
+                    <th className="py-3 px-4 text-center">Horas</th>
+                    <th className="py-3 px-4 text-center">Extra / Workshop</th>
+                    <th className="py-3 px-4 text-right">Tarifa/h</th>
+                    <th className="py-3 px-5 text-right">Importe</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {resumenPorMaestro.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-slate-400">Sin horas acumuladas en el rango.</td>
+                    </tr>
+                  ) : (
+                    resumenPorMaestro.map((row) => (
+                      <tr key={row.id}>
+                        <td className="py-3 px-5 font-bold text-slate-900">{row.nombre}</td>
+                        <td className="py-3 px-4 text-center">{row.dias}</td>
+                        <td className="py-3 px-4 text-center font-bold">{formatHoursHM(row.horas)}</td>
+                        <td className="py-3 px-4 text-center">{formatHoursHM(row.extra)}</td>
+                        <td className="py-3 px-4 text-right font-mono">
+                          {row.tarifa > 0 ? `RD$ ${row.tarifa.toLocaleString()}` : "—"}
+                        </td>
+                        <td className="py-3 px-5 text-right font-black text-slate-900">
+                          {row.importe > 0 ? `RD$ ${row.importe.toLocaleString()}` : "—"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Bloque de firmas visible al imprimir */}
+          <div className="hidden print:grid grid-cols-2 gap-12 pt-16 text-center text-xs">
+            <div>
+              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Elaborado por</div>
+              <p className="text-slate-500">Nombre y firma</p>
+            </div>
+            <div>
+              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Revisado / Autorizado</div>
+              <p className="text-slate-500">Dirección o administración</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAB 2: ESTACIÓN DE PONCHE EN LÍNEA ================= */}
+      {tab === "estacion" && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 max-w-xl mx-auto space-y-6 text-center shadow-sm">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-[#990000]">Estación Rápida de Ponche</p>
+            <p className="text-3xl sm:text-4xl font-mono font-black text-slate-900 mt-1">{clockStr || "--:--:--"}</p>
+          </div>
+
+          <div className="flex justify-center gap-2 text-xs font-bold">
+            {(["CLASE", "WORKSHOP", "SUSTITUTO"] as const).map((tp) => (
+              <button
+                key={tp}
+                type="button"
+                onClick={() => setPoncheTipo(tp)}
+                className={`px-3 py-1.5 rounded-xl border cursor-pointer transition ${
+                  poncheTipo === tp
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-slate-50 text-slate-600 border-slate-200"
+                }`}
+              >
+                {tp === "CLASE" ? "Clase Regular" : tp === "WORKSHOP" ? "Workshop" : "Sustituto"}
+              </button>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handlePonchar();
+            }}
+            className="space-y-3"
+          >
+            <input
+              type="password"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="Escribe tu PIN o código (ej: CK-01)"
+              className="w-full text-center text-xl font-mono font-black tracking-widest py-4 px-4 rounded-2xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-[#990000]"
+            />
+            <button
+              type="submit"
+              disabled={submittingPonche}
+              className="w-full py-3.5 rounded-2xl bg-[#990000] hover:bg-[#800000] text-white font-bold text-sm shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              {submittingPonche ? "Procesando..." : "Registrar Entrada / Salida"}
+            </button>
+          </form>
+
+          {feedback && (
+            <div className={`p-4 rounded-2xl border text-xs font-bold ${
+              feedback.ok ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-rose-50 border-rose-200 text-rose-900"
+            }`}>
+              <p className="text-sm font-black">{feedback.title}</p>
+              <p className="mt-0.5">{feedback.detail}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= TAB 3: CONFIGURACIÓN PINS & TARIFAS ================= */}
+      {tab === "config" && (
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100">
+            <h2 className="text-sm font-extrabold text-slate-900">Códigos, PINs y Tarifas por Hora</h2>
+            <p className="text-xs text-slate-500">Cada maestro usa su PIN de 4 dígitos o código corto (`CK-01`) para ponchar.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-400">
+                  <th className="py-3 px-5">Maestro</th>
+                  <th className="py-3 px-4">Código Ponche</th>
+                  <th className="py-3 px-4">PIN (4 dígitos)</th>
+                  <th className="py-3 px-4">Tarifa por Hora (RD$)</th>
+                  <th className="py-3 px-5 text-right">Guardar</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {maestros.map((m) => {
+                  const cur = editingCfg[m.id] || {
+                    codigo: m.codigo_ponche,
+                    pin: m.pin_ponche,
+                    tarifa: String(m.tarifa_hora || 0),
+                  };
+                  return (
+                    <tr key={m.id}>
+                      <td className="py-3 px-5 font-bold text-slate-900">
+                        {m.nombre}
+                        <span className="block text-[11px] font-normal text-slate-400">{m.email}</span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="text"
+                          value={cur.codigo}
+                          onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, codigo: e.target.value.toUpperCase() } })}
+                          className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="text"
+                          maxLength={6}
+                          value={cur.pin}
+                          onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, pin: e.target.value } })}
+                          className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          min="0"
+                          value={cur.tarifa}
+                          onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, tarifa: e.target.value } })}
+                          className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
+                        />
+                      </td>
+                      <td className="py-3 px-5 text-right">
+                        <button
+                          type="button"
+                          disabled={savingCfgId === m.id}
+                          onClick={() => handleSaveMaestroCfg(m)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-white font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          {savingCfgId === m.id ? "..." : "Guardar"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL KIOSCO PANTALLA BLOQUEADA ================= */}
+      {kioscoOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-8 overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-[#990000] flex items-center justify-center font-black text-lg">C</div>
+              <div>
+                <p className="font-black text-sm tracking-tight">CROSSOVER · ESTACIÓN DE PONCHE</p>
+                <p className="text-[11px] text-slate-400">{hoy}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUnlockModal(true)}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]">lock_open</span>
+              <span>Salir de Kiosco</span>
+            </button>
+          </div>
+
+          <div className="max-w-md w-full mx-auto my-auto space-y-5 text-center py-6">
+            <p className="text-4xl sm:text-5xl font-mono font-black tracking-tight">{clockStr}</p>
+
+            <div className="flex justify-center gap-2 text-xs font-bold">
+              {(["CLASE", "WORKSHOP", "SUSTITUTO"] as const).map((tp) => (
+                <button
+                  key={tp}
+                  type="button"
+                  onClick={() => setPoncheTipo(tp)}
+                  className={`px-3 py-1.5 rounded-xl cursor-pointer transition ${
+                    poncheTipo === tp ? "bg-[#990000] text-white" : "bg-white/10 text-slate-300"
+                  }`}
+                >
+                  {tp === "CLASE" ? "Clase Regular" : tp === "WORKSHOP" ? "Workshop" : "Sustituto"}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="password"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void handlePonchar(); }}
+              placeholder="PIN o Código (CK-01)"
+              className="w-full text-center text-2xl font-mono font-black tracking-widest py-4 px-4 rounded-2xl bg-white/10 border border-white/20 text-white focus:outline-none focus:border-white"
+            />
+
+            {/* Teclado táctil */}
+            <div className="grid grid-cols-3 gap-2">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "✓"].map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    if (key === "C") setPinInput("");
+                    else if (key === "✓") void handlePonchar();
+                    else setPinInput((p) => p + key);
+                  }}
+                  className={`py-3.5 rounded-2xl font-black text-lg cursor-pointer transition ${
+                    key === "✓"
+                      ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                      : key === "C"
+                      ? "bg-rose-900/60 hover:bg-rose-800 text-rose-200"
+                      : "bg-white/10 hover:bg-white/20 text-white"
+                  }`}
+                >
+                  {key}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-center gap-3">
+              {!cameraActive ? (
+                <button
+                  type="button"
+                  onClick={startCamera}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[17px]">qr_code_scanner</span>
+                  <span>Usar Cámara QR</span>
+                </button>
+              ) : (
+                <div className="space-y-2 w-full">
+                  <video ref={videoRef} className="w-full h-48 rounded-2xl object-cover bg-black border border-white/20" muted playsInline />
+                  <button type="button" onClick={stopCamera} className="text-xs text-rose-300 font-bold cursor-pointer">
+                    Cerrar Cámara
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {feedback && (
+              <div className={`p-4 rounded-2xl border text-sm font-bold ${
+                feedback.ok ? "bg-emerald-500/20 border-emerald-400 text-emerald-100" : "bg-rose-500/20 border-rose-400 text-rose-100"
+              }`}>
+                <p className="font-black text-base">{feedback.title}</p>
+                <p className="text-xs mt-1">{feedback.detail}</p>
+              </div>
+            )}
+          </div>
+
+          <p className="text-center text-[11px] text-slate-500">
+            Modo Kiosco Activo · El panel administrativo está bloqueado.
+          </p>
+        </div>
+      )}
+
+      {/* MODAL DESBLOQUEO DE KIOSCO */}
+      {unlockModal && (
+        <div className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleUnlockKiosco} className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 text-slate-900">
+            <h3 className="text-base font-black">Desbloquear Panel</h3>
+            <p className="text-xs text-slate-500">Ingresa tu contraseña para salir del Modo Kiosco.</p>
+            <input
+              type="password"
+              required
+              value={unlockPass}
+              onChange={(e) => setUnlockPass(e.target.value)}
+              placeholder="Contraseña de tu cuenta"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:border-[#990000]"
+            />
+            {unlockErr && <p className="text-xs font-bold text-rose-600">{unlockErr}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setUnlockModal(false); setUnlockErr(""); }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={unlocking}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#990000] cursor-pointer"
+              >
+                {unlocking ? "Verificando..." : "Desbloquear"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL REGISTRO / EDICIÓN MANUAL */}
+      {manualModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleSaveManual} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-base font-black text-slate-900">
+              {manualForm.id ? "Editar Registro de Ponche" : "Nuevo Registro Manual"}
+            </h3>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Maestro</label>
+              <select
+                disabled={Boolean(manualForm.id)}
+                value={manualForm.profesor_id}
+                onChange={(e) => {
+                  const m = maestros.find((x) => x.id === e.target.value);
+                  setManualForm({ ...manualForm, profesor_id: e.target.value, profesor_nombre: m?.nombre || "" });
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+              >
+                {maestros.map((m) => (
+                  <option key={m.id} value={m.id}>{m.nombre}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  required
+                  value={manualForm.fecha}
+                  onChange={(e) => setManualForm({ ...manualForm, fecha: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Estado</label>
+                <select
+                  value={manualForm.estado}
+                  onChange={(e) => setManualForm({ ...manualForm, estado: e.target.value as EstadoPonche })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                >
+                  <option value="A_TIEMPO">A tiempo</option>
+                  <option value="TARDE">Tarde</option>
+                  <option value="AUSENTE">Ausente</option>
+                  <option value="SIN_SALIDA">Sin salida</option>
+                </select>
+              </div>
+            </div>
+
+            {manualForm.estado !== "AUSENTE" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Hora Entrada</label>
+                  <input
+                    type="time"
+                    value={manualForm.hora_entrada}
+                    onChange={(e) => setManualForm({ ...manualForm, hora_entrada: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Hora Salida</label>
+                  <input
+                    type="time"
+                    value={manualForm.hora_salida}
+                    onChange={(e) => setManualForm({ ...manualForm, hora_salida: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Tipo</label>
+                <select
+                  value={manualForm.tipo}
+                  onChange={(e) => setManualForm({ ...manualForm, tipo: e.target.value as TipoPonche })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                >
+                  <option value="CLASE">Clase</option>
+                  <option value="WORKSHOP">Workshop</option>
+                  <option value="SUSTITUTO">Sustituto</option>
+                  <option value="EXTRA">Extra</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Observaciones</label>
+                <input
+                  type="text"
+                  value={manualForm.observaciones}
+                  onChange={(e) => setManualForm({ ...manualForm, observaciones: e.target.value })}
+                  placeholder="OK / Sustituto / Nota"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setManualModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingManual}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#990000] cursor-pointer"
+              >
+                {savingManual ? "Guardando..." : "Guardar"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

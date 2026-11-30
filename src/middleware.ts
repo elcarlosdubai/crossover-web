@@ -59,6 +59,7 @@ export async function middleware(request: NextRequest) {
         { prefix: '/admin/dashboard/whatsapp', roles: ['admin'] },
         { prefix: '/admin/dashboard/migracion', roles: ['admin'] },
         { prefix: '/admin/dashboard/maestros', roles: ['admin', 'director'] },
+        { prefix: '/admin/dashboard/ponche', roles: ['admin', 'director', 'recepcion'] },
         { prefix: '/admin/dashboard/cursos', roles: ['admin', 'director'] },
         { prefix: '/admin/dashboard/estudiantes', roles: ['admin', 'director', 'caja', 'recepcion'] },
         { prefix: '/admin/dashboard/asistencia', roles: ['admin', 'director'] },

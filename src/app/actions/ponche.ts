@@ -1,0 +1,483 @@
+"use server";
+
+import { createClient } from "@supabase/supabase-js";
+import { revalidatePath } from "next/cache";
+import { requireRole } from "@/utils/supabase/server";
+import { getTodayRD } from "@/lib/dateRD";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://dummy.supabase.co";
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "dummy";
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+const ROLES_PONCHE = ["admin", "director", "recepcion"];
+const CONFIG_KEY_PONCHES = "ponches_docentes_registros";
+
+export type TipoPonche = "CLASE" | "WORKSHOP" | "SUSTITUTO" | "EXTRA";
+export type EstadoPonche = "A_TIEMPO" | "TARDE" | "AUSENTE" | "SIN_SALIDA";
+
+export interface PoncheRecord {
+  id: string;
+  profesor_id: string;
+  profesor_nombre: string;
+  fecha: string;
+  hora_entrada: string | null;
+  hora_salida: string | null;
+  horas_trabajadas: number;
+  tipo: TipoPonche;
+  estado: EstadoPonche;
+  minutos_tarde: number;
+  nivel_materia: string | null;
+  observaciones: string | null;
+  created_at: string;
+}
+
+export interface MaestroPoncheConfig {
+  id: string;
+  nombre: string;
+  email: string;
+  codigo_ponche: string;
+  pin_ponche: string;
+  tarifa_hora: number;
+  cursos: { id: string; nombre: string; tipo: string; dias_semana?: number[]; hora_inicio?: string; hora_fin?: string }[];
+}
+
+function getNowRD(): { fecha: string; hora24: string; mins: number; dayNum: number } {
+  const now = new Date();
+  const fecha = getTodayRD();
+  const timeStr = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Santo_Domingo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(now);
+  const [hh, mm] = timeStr.split(":").map(Number);
+  const dayStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Santo_Domingo",
+    weekday: "short",
+  }).format(now);
+  const mapDay: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    fecha,
+    hora24: timeStr,
+    mins: (hh || 0) * 60 + (mm || 0),
+    dayNum: mapDay[dayStr] ?? now.getDay(),
+  };
+}
+
+function timeToMinutes(t?: string | null): number | null {
+  if (!t) return null;
+  const [h, m] = t.split(":").map(Number);
+  if (isNaN(h) || isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function calcDiffHours(entrada?: string | null, salida?: string | null): number {
+  const m1 = timeToMinutes(entrada);
+  const m2 = timeToMinutes(salida);
+  if (m1 === null || m2 === null || m2 <= m1) return 0;
+  return Math.round(((m2 - m1) / 60) * 100) / 100;
+}
+
+// Almacenamiento híbrido: usa tabla ponches_docentes si existe, si no fallback seguro en configuracion
+async function readAllPonches(): Promise<{ useTable: boolean; rows: PoncheRecord[] }> {
+  const { data, error } = await supabase
+    .from("ponches_docentes")
+    .select("*")
+    .order("fecha", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (!error) {
+    return {
+      useTable: true,
+      rows: (data || []).map((r: any) => ({
+        ...r,
+        horas_trabajadas: Number(r.horas_trabajadas || 0),
+        minutos_tarde: Number(r.minutos_tarde || 0),
+      })),
+    };
+  }
+
+  // Fallback en public.configuracion
+  const { data: cfg } = await supabase
+    .from("configuracion")
+    .select("valor")
+    .eq("clave", CONFIG_KEY_PONCHES)
+    .maybeSingle();
+
+  let parsed: PoncheRecord[] = [];
+  if (cfg?.valor) {
+    try {
+      parsed = JSON.parse(cfg.valor);
+    } catch {
+      parsed = [];
+    }
+  }
+  return { useTable: false, rows: parsed };
+}
+
+async function saveFallbackPonches(rows: PoncheRecord[]) {
+  const payload = JSON.stringify(rows);
+  const { data: existing } = await supabase
+    .from("configuracion")
+    .select("clave")
+    .eq("clave", CONFIG_KEY_PONCHES)
+    .maybeSingle();
+
+  if (existing) {
+    await supabase.from("configuracion").update({ valor: payload }).eq("clave", CONFIG_KEY_PONCHES);
+  } else {
+    await supabase.from("configuracion").insert({ clave: CONFIG_KEY_PONCHES, valor: payload });
+  }
+}
+
+async function loadMaestrosConfig(): Promise<MaestroPoncheConfig[]> {
+  const [{ data: perfiles }, { data: cursos }, { data: authData }] = await Promise.all([
+    supabase.from("perfiles_usuarios").select("id, nombre, email, rol, activo").eq("rol", "profesor").eq("activo", true).order("nombre"),
+    supabase.from("cursos").select("id, nombre, tipo, profesor_id, dias_semana, hora_inicio, hora_fin").eq("activo", true),
+    supabase.auth.admin.listUsers(),
+  ]);
+
+  const authMap = new Map((authData?.users || []).map((u) => [u.id, u]));
+
+  return (perfiles || []).map((p: any, idx: number) => {
+    const meta = authMap.get(p.id)?.user_metadata || {};
+    const defaultCode = `CK-${String(idx + 1).padStart(2, "0")}`;
+    const defaultPin = String(1001 + idx).slice(-4);
+    return {
+      id: p.id,
+      nombre: p.nombre,
+      email: p.email,
+      codigo_ponche: (meta.codigo_ponche || defaultCode).toUpperCase(),
+      pin_ponche: String(meta.pin_ponche || defaultPin),
+      tarifa_hora: Number(meta.tarifa_hora || 0),
+      cursos: (cursos || []).filter((c: any) => c.profesor_id === p.id),
+    };
+  });
+}
+
+export async function getPoncheDashboardData(filters?: {
+  fechaInicio?: string;
+  fechaFin?: string;
+  profesorId?: string;
+}) {
+  try {
+    await requireRole(ROLES_PONCHE);
+    const [maestros, store] = await Promise.all([loadMaestrosConfig(), readAllPonches()]);
+
+    const fInicio = filters?.fechaInicio || "";
+    const fFin = filters?.fechaFin || "";
+    const pId = filters?.profesorId || "todos";
+
+    const registros = store.rows.filter((r) => {
+      if (fInicio && r.fecha < fInicio) return false;
+      if (fFin && r.fecha > fFin) return false;
+      if (pId && pId !== "todos" && r.profesor_id !== pId) return false;
+      return true;
+    });
+
+    return {
+      success: true,
+      maestros,
+      registros,
+      hoy: getTodayRD(),
+    };
+  } catch (err: any) {
+    return { success: false, maestros: [], registros: [], hoy: getTodayRD(), error: err.message };
+  }
+}
+
+export async function registrarPoncheAction({
+  identificador,
+  tipo = "CLASE",
+  observaciones,
+}: {
+  identificador: string;
+  tipo?: TipoPonche;
+  observaciones?: string;
+}) {
+  try {
+    await requireRole(ROLES_PONCHE);
+    const clean = identificador.trim().replace(/^CROSSOVER-PONCHE:/i, "").trim();
+    if (!clean) {
+      return { success: false, error: "Ingresa tu PIN o código de ponche." };
+    }
+
+    const maestros = await loadMaestrosConfig();
+    const maestro = maestros.find(
+      (m) =>
+        m.id === clean ||
+        m.pin_ponche === clean ||
+        m.codigo_ponche.toUpperCase() === clean.toUpperCase()
+    );
+
+    if (!maestro) {
+      return { success: false, error: `No se encontró ningún docente con el código/PIN "${clean}".` };
+    }
+
+    const now = getNowRD();
+    const store = await readAllPonches();
+
+    // Buscar si ya tiene una entrada abierta hoy (sin hora_salida)
+    const openToday = store.rows.find(
+      (r) => r.profesor_id === maestro.id && r.fecha === now.fecha && r.hora_entrada && !r.hora_salida
+    );
+
+    if (openToday) {
+      // MARCAR SALIDA
+      const horas = calcDiffHours(openToday.hora_entrada, now.hora24);
+      const updatedObs = observaciones?.trim()
+        ? `${openToday.observaciones ? openToday.observaciones + " | " : ""}${observaciones.trim()}`
+        : openToday.observaciones || "OK";
+
+      if (store.useTable) {
+        await supabase
+          .from("ponches_docentes")
+          .update({
+            hora_salida: now.hora24,
+            horas_trabajadas: horas,
+            observaciones: updatedObs,
+          })
+          .eq("id", openToday.id);
+      } else {
+        const nextRows = store.rows.map((r) =>
+          r.id === openToday.id
+            ? { ...r, hora_salida: now.hora24, horas_trabajadas: horas, observaciones: updatedObs }
+            : r
+        );
+        await saveFallbackPonches(nextRows);
+      }
+
+      revalidatePath("/admin/dashboard/ponche");
+      return {
+        success: true,
+        evento: "SALIDA" as const,
+        maestro: maestro.nombre,
+        hora: now.hora24,
+        horasTrabajadas: horas,
+        estado: openToday.estado,
+      };
+    }
+
+    // MARCAR ENTRADA
+    // Buscar si le toca un curso hoy para evaluar puntualidad
+    const cursosHoy = maestro.cursos.filter(
+      (c) => Array.isArray(c.dias_semana) && c.dias_semana.includes(now.dayNum)
+    );
+    const cursoRef = cursosHoy[0] || maestro.cursos[0] || null;
+    const nivelMateria = cursoRef ? `${cursoRef.tipo || "Instituto"} · ${cursoRef.nombre}` : "Instituto · Inglés";
+
+    let estado: EstadoPonche = "A_TIEMPO";
+    let minutosTarde = 0;
+
+    if (tipo === "CLASE" && cursoRef?.hora_inicio) {
+      const startMins = timeToMinutes(cursoRef.hora_inicio);
+      if (startMins !== null && now.mins > startMins + 5) {
+        estado = "TARDE";
+        minutosTarde = now.mins - startMins;
+      }
+    }
+
+    const newRecord: PoncheRecord = {
+      id: crypto.randomUUID(),
+      profesor_id: maestro.id,
+      profesor_nombre: maestro.nombre,
+      fecha: now.fecha,
+      hora_entrada: now.hora24,
+      hora_salida: null,
+      horas_trabajadas: 0,
+      tipo,
+      estado,
+      minutos_tarde: minutosTarde,
+      nivel_materia: nivelMateria,
+      observaciones: observaciones?.trim() || (tipo === "WORKSHOP" ? "OK WORKSHOP" : null),
+      created_at: new Date().toISOString(),
+    };
+
+    if (store.useTable) {
+      await supabase.from("ponches_docentes").insert({
+        id: newRecord.id,
+        profesor_id: newRecord.profesor_id,
+        profesor_nombre: newRecord.profesor_nombre,
+        fecha: newRecord.fecha,
+        hora_entrada: newRecord.hora_entrada,
+        hora_salida: null,
+        horas_trabajadas: 0,
+        tipo: newRecord.tipo,
+        estado: newRecord.estado,
+        minutos_tarde: newRecord.minutos_tarde,
+        nivel_materia: newRecord.nivel_materia,
+        observaciones: newRecord.observaciones,
+      });
+    } else {
+      await saveFallbackPonches([newRecord, ...store.rows]);
+    }
+
+    revalidatePath("/admin/dashboard/ponche");
+    return {
+      success: true,
+      evento: "ENTRADA" as const,
+      maestro: maestro.nombre,
+      hora: now.hora24,
+      estado,
+      minutosTarde,
+    };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Error al registrar ponche." };
+  }
+}
+
+export async function guardarRegistroPoncheManualAction(data: {
+  id?: string;
+  profesor_id: string;
+  profesor_nombre: string;
+  fecha: string;
+  hora_entrada: string | null;
+  hora_salida: string | null;
+  tipo: TipoPonche;
+  estado: EstadoPonche;
+  minutos_tarde?: number;
+  nivel_materia?: string;
+  observaciones?: string;
+}) {
+  try {
+    await requireRole(["admin", "director"]);
+    const store = await readAllPonches();
+    const horas = data.estado === "AUSENTE" ? 0 : calcDiffHours(data.hora_entrada, data.hora_salida);
+
+    if (data.id) {
+      if (store.useTable) {
+        await supabase
+          .from("ponches_docentes")
+          .update({
+            fecha: data.fecha,
+            hora_entrada: data.hora_entrada || null,
+            hora_salida: data.hora_salida || null,
+            horas_trabajadas: horas,
+            tipo: data.tipo,
+            estado: data.estado,
+            minutos_tarde: data.minutos_tarde || 0,
+            nivel_materia: data.nivel_materia || null,
+            observaciones: data.observaciones || null,
+          })
+          .eq("id", data.id);
+      } else {
+        const nextRows = store.rows.map((r) =>
+          r.id === data.id
+            ? {
+                ...r,
+                fecha: data.fecha,
+                hora_entrada: data.hora_entrada || null,
+                hora_salida: data.hora_salida || null,
+                horas_trabajadas: horas,
+                tipo: data.tipo,
+                estado: data.estado,
+                minutos_tarde: data.minutos_tarde || 0,
+                nivel_materia: data.nivel_materia || null,
+                observaciones: data.observaciones || null,
+              }
+            : r
+        );
+        await saveFallbackPonches(nextRows);
+      }
+    } else {
+      const rec: PoncheRecord = {
+        id: crypto.randomUUID(),
+        profesor_id: data.profesor_id,
+        profesor_nombre: data.profesor_nombre,
+        fecha: data.fecha,
+        hora_entrada: data.hora_entrada || null,
+        hora_salida: data.hora_salida || null,
+        horas_trabajadas: horas,
+        tipo: data.tipo,
+        estado: data.estado,
+        minutos_tarde: data.minutos_tarde || 0,
+        nivel_materia: data.nivel_materia || "Instituto · Inglés",
+        observaciones: data.observaciones || null,
+        created_at: new Date().toISOString(),
+      };
+      if (store.useTable) {
+        await supabase.from("ponches_docentes").insert(rec);
+      } else {
+        await saveFallbackPonches([rec, ...store.rows]);
+      }
+    }
+
+    revalidatePath("/admin/dashboard/ponche");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function eliminarPoncheAction(id: string) {
+  try {
+    await requireRole(["admin", "director"]);
+    const store = await readAllPonches();
+    if (store.useTable) {
+      await supabase.from("ponches_docentes").delete().eq("id", id);
+    } else {
+      await saveFallbackPonches(store.rows.filter((r) => r.id !== id));
+    }
+    revalidatePath("/admin/dashboard/ponche");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function actualizarConfigMaestroPoncheAction({
+  profesorId,
+  codigoPonche,
+  pinPonche,
+  tarifaHora,
+}: {
+  profesorId: string;
+  codigoPonche: string;
+  pinPonche: string;
+  tarifaHora: number;
+}) {
+  try {
+    await requireRole(["admin", "director"]);
+    const { data: userRes, error: getErr } = await supabase.auth.admin.getUserById(profesorId);
+    if (getErr || !userRes?.user) {
+      return { success: false, error: "Docente no encontrado en Auth." };
+    }
+    const meta = userRes.user.user_metadata || {};
+    const { error: upErr } = await supabase.auth.admin.updateUserById(profesorId, {
+      user_metadata: {
+        ...meta,
+        codigo_ponche: codigoPonche.trim().toUpperCase(),
+        pin_ponche: pinPonche.trim(),
+        tarifa_hora: Number(tarifaHora) || 0,
+      },
+    });
+    if (upErr) return { success: false, error: upErr.message };
+    revalidatePath("/admin/dashboard/ponche");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function validarSalidaKioscoAction(pinODocumento: string) {
+  try {
+    const { user } = await requireRole(ROLES_PONCHE);
+    const clean = pinODocumento.trim();
+    if (!clean) return { success: false, error: "Ingresa tu contraseña o PIN." };
+
+    // Verificar contraseña real contra Supabase Auth
+    const supabaseAnon = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+    const { error } = await supabaseAnon.auth.signInWithPassword({
+      email: user.email!,
+      password: clean,
+    });
+
+    if (!error) return { success: true };
+    return { success: false, error: "Contraseña incorrecta." };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
