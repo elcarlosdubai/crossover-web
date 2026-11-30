@@ -2,8 +2,13 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import crypto from "crypto";
-import { generarHtmlBienvenidaUsuario, generarHtmlRecuperarPassword } from "@/lib/email";
+import {
+  enviarEmailConfirmacion,
+  generarHtmlBienvenidaUsuario,
+  generarHtmlRecuperarPassword,
+} from "@/lib/email";
 import { checkAuth, requireRole } from "@/utils/supabase/server";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://dummy.supabase.co";
@@ -68,7 +73,80 @@ export async function getUsuarios(): Promise<UsuarioPerfil[]> {
 }
 
 /**
- * Crear un nuevo usuario por NOMBRE DE USUARIO (Username), Nombre y Apellidos
+ * Obtener la URL base dinámica (soporta localhost y producción)
+ */
+async function getSiteUrl(): Promise<string> {
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
+  }
+  try {
+    const h = await headers();
+    const host = h.get("x-forwarded-host") || h.get("host");
+    const proto = h.get("x-forwarded-proto") || (host?.includes("localhost") ? "http" : "https");
+    if (host) return `${proto}://${host}`;
+  } catch {
+    // fallback silencioso
+  }
+  return "https://www.crossoverrd.com";
+}
+
+/**
+ * Resolver identificador de login (username o correo electrónico real)
+ * hacia el correo exacto registrado en Supabase Auth.
+ */
+export async function resolverEmailLogin(identificador: string): Promise<{ authEmail: string | null }> {
+  try {
+    const cleanId = identificador.trim().toLowerCase().replace(/^@/, "");
+    if (!cleanId) return { authEmail: null };
+
+    const { data: authData, error } = await supabase.auth.admin.listUsers();
+    if (error || !authData?.users) {
+      return {
+        authEmail: cleanId.includes("@") ? cleanId : `${cleanId}@crossover.local`,
+      };
+    }
+
+    const user = authData.users.find((u) => {
+      const meta = u.user_metadata || {};
+      const username = (meta.username || "").toLowerCase();
+      const notifEmail = (meta.email_notificaciones || "").toLowerCase();
+      const authEmail = (u.email || "").toLowerCase();
+
+      return (
+        username === cleanId ||
+        notifEmail === cleanId ||
+        authEmail === cleanId ||
+        authEmail === `${cleanId}@crossover.local`
+      );
+    });
+
+    if (user?.email) {
+      return { authEmail: user.email };
+    }
+
+    // Respaldo: buscar en perfiles_usuarios por email real si existiera sin metadata
+    const { data: perfil } = await supabase
+      .from("perfiles_usuarios")
+      .select("id")
+      .eq("email", cleanId)
+      .maybeSingle();
+
+    if (perfil?.id) {
+      const matched = authData.users.find((u) => u.id === perfil.id);
+      if (matched?.email) return { authEmail: matched.email };
+    }
+
+    return {
+      authEmail: cleanId.includes("@") ? cleanId : `${cleanId}@crossover.local`,
+    };
+  } catch (err) {
+    console.error("Error en resolverEmailLogin:", err);
+    return { authEmail: null };
+  }
+}
+
+/**
+ * Crear un nuevo usuario por NOMBRE DE USUARIO (Username), Nombre, Apellidos y Correo
  */
 export async function crearUsuario(data: {
   nombres: string;
@@ -78,29 +156,61 @@ export async function crearUsuario(data: {
   telefono?: string;
   rol: RolUsuario;
   password?: string;
+  extraMetadata?: Record<string, any>;
 }) {
   try {
-    await requireRole(["admin"]);
+    const actor = await requireRole(["admin", "director"]);
+    if (actor.perfil.rol === "director" && data.rol !== "profesor") {
+      return { success: false, error: "Como Director solo puedes crear cuentas para Maestros." };
+    }
+
     const cleanNombres = data.nombres.trim();
     const cleanApellidos = (data.apellidos || "").trim();
     const nombreCompleto = `${cleanNombres} ${cleanApellidos}`.trim();
     const cleanEmailNotif = data.emailNotificaciones ? data.emailNotificaciones.trim().toLowerCase() : null;
-    
+    const rawPassword = (data.password || "").trim();
+
     // Limpiar username (solo letras, numeros, puntos y guiones bajos)
     const cleanUsername = data.username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
-    
+
     if (!cleanUsername || cleanUsername.length < 3) {
       return { success: false, error: "El nombre de usuario debe tener al menos 3 caracteres (sin espacios ni caracteres especiales)." };
     }
 
-    // Correo sintético interno para Supabase Auth (garantiza compatibilidad total)
+    if (rawPassword && rawPassword.length < 6) {
+      return { success: false, error: "Si asignas una contraseña manual debe tener al menos 6 caracteres." };
+    }
+
+    if (!rawPassword && !cleanEmailNotif) {
+      return {
+        success: false,
+        error: "Si dejas la contraseña vacía debes indicar un correo electrónico real para enviarle el enlace de activación.",
+      };
+    }
+
+    // Verificar si ese correo real ya pertenece a otro usuario
+    if (cleanEmailNotif) {
+      const { data: existingPerfil } = await supabase
+        .from("perfiles_usuarios")
+        .select("id")
+        .eq("email", cleanEmailNotif)
+        .maybeSingle();
+      if (existingPerfil) {
+        return { success: false, error: `El correo "${cleanEmailNotif}" ya está asociado a otra cuenta.` };
+      }
+    }
+
+    // Correo sintético interno para Supabase Auth (garantiza login con username y email real)
     const internalEmail = `${cleanUsername}@crossover.local`;
-    const tempPassword = data.password && data.password.length >= 6 ? data.password : "Crossover*2026!";
+    const isAutoInvite = !rawPassword;
+    const finalPassword = isAutoInvite ? crypto.randomBytes(18).toString("hex") : rawPassword;
+    const setupToken = isAutoInvite ? crypto.randomBytes(32).toString("hex") : null;
+    const setupExpiresAt = isAutoInvite ? Date.now() + 24 * 60 * 60 * 1000 : null;
 
     // 1. Crear en Supabase Auth
     const { data: authUser, error: authErr } = await supabase.auth.admin.createUser({
       email: internalEmail,
-      password: tempPassword,
+      password: finalPassword,
       email_confirm: true,
       user_metadata: {
         nombre: nombreCompleto,
@@ -110,6 +220,13 @@ export async function crearUsuario(data: {
         email_notificaciones: cleanEmailNotif,
         rol: data.rol,
         telefono: data.telefono || null,
+        ...(data.extraMetadata || {}),
+        ...(setupToken
+          ? {
+              reset_token: setupToken,
+              reset_token_expires_at: setupExpiresAt,
+            }
+          : {}),
       },
     });
 
@@ -137,14 +254,34 @@ export async function crearUsuario(data: {
       return { success: false, error: profErr.message };
     }
 
-    // 3. ENCOLAR CORREO DE BIENVENIDA EN COLA DE NAMECHEAP (registro_comunicaciones)
+    // 3. Enviar correo corporativo de bienvenida / activación al instante
+    let emailEnviado = false;
     if (cleanEmailNotif) {
+      const siteUrl = await getSiteUrl();
+      const setupUrl = setupToken ? `${siteUrl}/admin/recuperar?token=${setupToken}` : undefined;
       const bienvenidaHtml = generarHtmlBienvenidaUsuario({
         nombre: cleanNombres,
         username: cleanUsername,
-        password: tempPassword,
+        password: isAutoInvite ? undefined : finalPassword,
         rol: data.rol,
+        setupUrl,
+        siteUrl,
       });
+
+      const asunto = isAutoInvite
+        ? "Activa tu cuenta y crea tu contraseña — Crossover"
+        : "¡Bienvenido al Sistema de Gestión Crossover! — Credenciales de Acceso";
+
+      const emailRes = await enviarEmailConfirmacion({
+        to: cleanEmailNotif,
+        subject: asunto,
+        nombre: cleanNombres,
+        curso: "Acceso al Portal",
+        horario: data.rol,
+        customHtml: bienvenidaHtml,
+      });
+
+      emailEnviado = Boolean(emailRes.success);
 
       await supabase.from("registro_comunicaciones").insert([
         {
@@ -152,9 +289,9 @@ export async function crearUsuario(data: {
           tipo_evento: "seguimiento",
           destinatario_nombre: nombreCompleto,
           destinatario_contacto: cleanEmailNotif,
-          asunto_o_titulo: `¡Bienvenido al Sistema de Gestión Crossover! — Credenciales de Acceso`,
+          asunto_o_titulo: asunto,
           contenido_preview: bienvenidaHtml,
-          estado: "pendiente",
+          estado: emailEnviado ? "enviado" : "fallido",
           responsable: "Sistema de Usuarios",
           created_at: new Date().toISOString(),
         },
@@ -163,7 +300,13 @@ export async function crearUsuario(data: {
 
     revalidatePath("/admin/dashboard/usuarios");
     revalidatePath("/admin/dashboard/maestros");
-    return { success: true, userId, username: cleanUsername, passwordUtilizada: tempPassword };
+    return {
+      success: true,
+      userId,
+      username: cleanUsername,
+      inviteSent: isAutoInvite && emailEnviado,
+      passwordUtilizada: isAutoInvite ? undefined : finalPassword,
+    };
   } catch (err: any) {
     return { success: false, error: err.message || "Error al crear el usuario." };
   }
@@ -174,7 +317,7 @@ export async function crearUsuario(data: {
  */
 export async function solicitarRecuperacionPassword(identificador: string) {
   try {
-    const cleanId = identificador.trim().toLowerCase();
+    const cleanId = identificador.trim().toLowerCase().replace(/^@/, "");
     if (!cleanId) return { success: false, error: "Ingresa tu usuario o correo electrónico." };
 
     // Buscar el usuario en Auth
@@ -206,7 +349,7 @@ export async function solicitarRecuperacionPassword(identificador: string) {
     if (!destinoEmail) {
       return {
         success: false,
-        error: "Esta cuenta no tiene un correo de notificaciones asignado. Contacta al Súper Administrador para que restablezca tu acceso directamente.",
+        error: "Esta cuenta no tiene un correo electrónico asignado. Contacta al Súper Administrador para que restablezca tu acceso.",
       };
     }
 
@@ -223,27 +366,45 @@ export async function solicitarRecuperacionPassword(identificador: string) {
       },
     });
 
-    const resetUrl = `https://www.crossoverrd.com/admin/recuperar?token=${token}`;
+    const siteUrl = await getSiteUrl();
+    const resetUrl = `${siteUrl}/admin/recuperar?token=${token}`;
+    const displayUsername = meta.username || (user.email?.endsWith(".local") ? user.email.split("@")[0] : cleanId);
     const recoveryHtml = generarHtmlRecuperarPassword({
       nombre: meta.nombres || meta.nombre || "Usuario",
-      username: meta.username || cleanId,
+      username: displayUsername,
       resetUrl,
     });
 
-    // Encolar correo en Namecheap
+    const asunto = "Instrucciones para Restablecer tu Contraseña — Crossover";
+    const emailRes = await enviarEmailConfirmacion({
+      to: destinoEmail,
+      subject: asunto,
+      nombre: meta.nombres || meta.nombre || "Usuario",
+      curso: "Recuperación de Acceso",
+      horario: "60 minutos",
+      customHtml: recoveryHtml,
+    });
+
     await supabase.from("registro_comunicaciones").insert([
       {
         canal: "email",
         tipo_evento: "seguimiento",
         destinatario_nombre: meta.nombre || "Usuario Crossover",
         destinatario_contacto: destinoEmail,
-        asunto_o_titulo: "Instrucciones para Restablecer tu Contraseña — Crossover",
+        asunto_o_titulo: asunto,
         contenido_preview: recoveryHtml,
-        estado: "pendiente",
+        estado: emailRes.success ? "enviado" : "fallido",
         responsable: "Recuperación de Contraseña",
         created_at: new Date().toISOString(),
       },
     ]);
+
+    if (!emailRes.success) {
+      return {
+        success: false,
+        error: "No se pudo enviar el correo en este momento. Intenta de nuevo o contacta al administrador.",
+      };
+    }
 
     return { success: true };
   } catch (err: any) {

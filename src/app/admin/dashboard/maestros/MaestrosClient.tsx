@@ -59,12 +59,35 @@ export default function MaestrosClient({ initialMaestros }: { initialMaestros: a
 
   // Form State
   const [nombre, setNombre] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernameEdited, setUsernameEdited] = useState(false);
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
   const [departamento, setDepartamento] = useState("Idiomas");
   const [especialidad, setEspecialidad] = useState(DISCIPLINAS_POR_DEPARTAMENTO["Idiomas"][0]);
   const [tanda, setTanda] = useState("Matutina (AM)");
-  const [password, setPassword] = useState("123456");
+  const [password, setPassword] = useState("");
+
+  const handleNombreChange = (val: string) => {
+    setNombre(val);
+    if (!usernameEdited) {
+      const clean = val
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, "")
+        .split(/\s+/)
+        .filter(Boolean);
+      if (clean.length >= 2) {
+        setUsername(`${clean[0][0]}${clean[1]}`);
+      } else if (clean.length === 1) {
+        setUsername(clean[0]);
+      } else {
+        setUsername("");
+      }
+    }
+  };
 
   const handleDepartamentoChange = (dep: string) => {
     setDepartamento(dep);
@@ -79,18 +102,35 @@ export default function MaestrosClient({ initialMaestros }: { initialMaestros: a
 
   const handleCrear = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre.trim() || !email.trim()) return alert("Completa los campos obligatorios");
+    if (!nombre.trim() || !username.trim() || !email.trim()) {
+      return alert("Completa nombre, username y correo electrónico.");
+    }
 
     setSaving(true);
-    const res = await createMaestro({ nombre, email, telefono, departamento, especialidad, tanda, password });
+    const res = await createMaestro({
+      nombre,
+      username,
+      email,
+      telefono,
+      departamento,
+      especialidad,
+      tanda,
+      password: password.trim() || undefined,
+    });
     if (res.success) {
       setShowModal(false);
       setNombre("");
+      setUsername("");
+      setUsernameEdited(false);
       setEmail("");
       setTelefono("");
+      setPassword("");
       setDepartamento("Idiomas");
       setEspecialidad(DISCIPLINAS_POR_DEPARTAMENTO["Idiomas"][0]);
       await refreshData();
+      if (res.inviteSent) {
+        alert(`Docente creado. Se envió un correo a ${email} con su usuario (@${res.username}) para que configure su contraseña.`);
+      }
     } else {
       alert("Error: " + res.error);
     }
@@ -623,16 +663,36 @@ export default function MaestrosClient({ initialMaestros }: { initialMaestros: a
             </div>
 
             <form onSubmit={handleCrear} className="space-y-3.5 flex-1 overflow-y-auto pr-1">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Nombre Completo del Docente *</label>
-                <input 
-                  type="text" 
-                  value={nombre} 
-                  onChange={e => setNombre(e.target.value)}
-                  placeholder="Ej: Lic. Nelson Santana" 
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 px-3 text-xs font-bold text-gray-900 focus:outline-none focus:border-primary"
-                  required
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Nombre Completo del Docente *</label>
+                  <input 
+                    type="text" 
+                    value={nombre} 
+                    onChange={e => handleNombreChange(e.target.value)}
+                    placeholder="Ej: Roberto Gómez" 
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 px-3 text-xs font-bold text-gray-900 focus:outline-none focus:border-primary"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Usuario de Acceso (Username) *</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">@</span>
+                    <input 
+                      type="text" 
+                      value={username} 
+                      onChange={e => {
+                        setUsernameEdited(true);
+                        setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""));
+                      }}
+                      placeholder="rgomez" 
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 pl-7 pr-3 text-xs font-bold font-mono text-gray-900 focus:outline-none focus:border-primary"
+                      required
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -680,12 +740,12 @@ export default function MaestrosClient({ initialMaestros }: { initialMaestros: a
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Correo (Login de Acceso) *</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Correo Electrónico *</label>
                   <input 
                     type="email" 
                     value={email} 
                     onChange={e => setEmail(e.target.value)}
-                    placeholder="profesor@crossover.edu.do" 
+                    placeholder="profesor@gmail.com" 
                     className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 px-3 text-xs font-bold text-gray-900 focus:outline-none focus:border-primary"
                     required
                   />
@@ -706,14 +766,19 @@ export default function MaestrosClient({ initialMaestros }: { initialMaestros: a
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Contraseña Inicial</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Contraseña Inicial <span className="text-gray-400 font-normal">(Opcional)</span>
+                </label>
                 <input 
                   type="text" 
                   value={password} 
                   onChange={e => setPassword(e.target.value)}
-                  className="w-full bg-gray-100 border border-gray-200 rounded-xl py-2 px-3 text-xs font-mono font-bold text-gray-700"
-                  required
+                  placeholder="Déjala vacía para enviar enlace por correo"
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2 px-3 text-xs font-mono font-bold text-gray-800 focus:outline-none focus:border-primary"
                 />
+                <p className="text-[11px] text-gray-400 mt-1">
+                  Si la dejas vacía, le enviaremos un correo al docente para que cree su propia contraseña.
+                </p>
               </div>
 
               <div className="pt-3 border-t border-gray-100 flex justify-end gap-2">

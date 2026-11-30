@@ -176,13 +176,20 @@ export function generarHtmlBienvenidaUsuario({
   username,
   password,
   rol,
+  setupUrl,
+  siteUrl = "https://www.crossoverrd.com",
 }: {
   nombre: string;
   username: string;
   password?: string;
   rol: string;
+  setupUrl?: string;
+  siteUrl?: string;
 }) {
-  const passwordText = password || "Crossover*2026!";
+  const tieneSetupLink = Boolean(setupUrl);
+  const ctaUrl = setupUrl || `${siteUrl.replace(/\/$/, "")}/admin`;
+  const ctaLabel = tieneSetupLink ? "Crear Mi Contraseña" : "Ingresar al Sistema";
+
   return `
   <!DOCTYPE html>
   <html lang="es">
@@ -218,13 +225,22 @@ export function generarHtmlBienvenidaUsuario({
                   </h3>
                   <table width="100%" cellpadding="0" cellspacing="0" style="font-size: 14px;">
                     <tr>
-                      <td style="padding: 6px 0; color: #6b7280; width: 140px;">Usuario de acceso:</td>
+                      <td style="padding: 6px 0; color: #6b7280; width: 150px;">Usuario de acceso:</td>
                       <td style="padding: 6px 0; font-weight: 800; color: #111827; font-family: monospace; font-size: 15px;">@${username}</td>
                     </tr>
-                    <tr>
+                    ${
+                      tieneSetupLink
+                        ? `<tr>
+                      <td style="padding: 6px 0; color: #6b7280;">Contraseña:</td>
+                      <td style="padding: 6px 0; font-weight: 700; color: #111827; font-size: 13px;">Configúrala en el botón de abajo</td>
+                    </tr>`
+                        : password
+                        ? `<tr>
                       <td style="padding: 6px 0; color: #6b7280;">Contraseña inicial:</td>
-                      <td style="padding: 6px 0; font-weight: 800; color: #111827; font-family: monospace; font-size: 15px;">${passwordText}</td>
-                    </tr>
+                      <td style="padding: 6px 0; font-weight: 800; color: #111827; font-family: monospace; font-size: 15px;">${password}</td>
+                    </tr>`
+                        : ""
+                    }
                     <tr>
                       <td style="padding: 6px 0; color: #6b7280;">Rol en el sistema:</td>
                       <td style="padding: 6px 0; font-weight: 700; color: #990000; text-transform: capitalize;">${rol}</td>
@@ -233,13 +249,17 @@ export function generarHtmlBienvenidaUsuario({
                 </div>
 
                 <div style="text-align: center; margin: 32px 0 20px;">
-                  <a href="https://www.crossoverrd.com/admin" style="display: inline-block; background-color: #990000; color: #ffffff; padding: 14px 32px; border-radius: 12px; font-weight: 700; font-size: 14px; text-decoration: none; box-shadow: 0 4px 14px rgba(153, 0, 0, 0.3);">
-                    Ingresar al Sistema
+                  <a href="${ctaUrl}" style="display: inline-block; background-color: #990000; color: #ffffff; padding: 14px 32px; border-radius: 12px; font-weight: 700; font-size: 14px; text-decoration: none; box-shadow: 0 4px 14px rgba(153, 0, 0, 0.3);">
+                    ${ctaLabel}
                   </a>
                 </div>
 
                 <p style="margin: 0; font-size: 12px; color: #9ca3af; text-align: center;">
-                  🔒 Por seguridad, te recomendamos cambiar tu contraseña una vez hayas ingresado al portal.
+                  ${
+                    tieneSetupLink
+                      ? "⏳ Este enlace es seguro y caduca en 24 horas. Luego podrás ingresar con tu usuario o tu correo electrónico."
+                      : "🔒 Puedes ingresar usando tu usuario o tu correo electrónico. Te recomendamos cambiar tu contraseña al entrar."
+                  }
                 </p>
               </td>
             </tr>

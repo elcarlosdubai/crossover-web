@@ -3,6 +3,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/utils/supabase/server';
+import { crearUsuario } from '@/app/actions/usuarios';
 
 const ROLES_MAESTROS = ['admin', 'director'];
 
@@ -42,6 +43,7 @@ export async function getMaestros() {
 
 export async function createMaestro(data: {
   nombre: string;
+  username?: string;
   email: string;
   telefono: string;
   departamento?: string;
@@ -51,43 +53,40 @@ export async function createMaestro(data: {
 }) {
   try {
     await requireRole(ROLES_MAESTROS);
-    const password = data.password || "123456";
+    const cleanEmail = data.email.trim().toLowerCase();
+    const parts = data.nombre.trim().split(/\s+/);
+    const nombres = parts[0] || data.nombre.trim();
+    const apellidos = parts.slice(1).join(" ");
 
-    const { data: authUser, error: authErr } = await supabase.auth.admin.createUser({
-      email: data.email,
-      password: password,
-      email_confirm: true,
-      user_metadata: { 
-        nombre: data.nombre, 
-        rol: 'profesor',
-        departamento: data.departamento || 'Idiomas',
-        especialidad: data.especialidad || 'Inglés General',
-        tanda: data.tanda || 'Matutina'
-      }
+    const rawUsername =
+      data.username && data.username.trim().length >= 3
+        ? data.username
+        : cleanEmail.includes("@")
+        ? cleanEmail.split("@")[0]
+        : `${nombres}${apellidos ? `.${apellidos.split(" ")[0]}` : ""}`;
+
+    const res = await crearUsuario({
+      nombres,
+      apellidos,
+      username: rawUsername,
+      emailNotificaciones: cleanEmail,
+      telefono: data.telefono,
+      rol: "profesor",
+      password: data.password,
+      extraMetadata: {
+        departamento: data.departamento || "Idiomas",
+        especialidad: data.especialidad || "Inglés General",
+        tanda: data.tanda || "Matutina",
+      },
     });
 
-    if (authErr) {
-      return { success: false, error: authErr.message };
-    }
-
-    const { error: profErr } = await supabase
-      .from('perfiles_usuarios')
-      .insert([{
-        id: authUser.user.id,
-        nombre: data.nombre,
-        email: data.email,
-        telefono: data.telefono,
-        rol: 'profesor',
-        activo: true
-      }]);
-
-    if (profErr) {
-      return { success: false, error: profErr.message };
+    if (!res.success) {
+      return { success: false, error: res.error };
     }
 
     revalidatePath('/admin/dashboard/maestros');
     revalidatePath('/admin/dashboard/cursos');
-    return { success: true };
+    return { success: true, username: res.username, inviteSent: res.inviteSent };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
