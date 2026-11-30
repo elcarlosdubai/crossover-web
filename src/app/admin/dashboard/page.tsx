@@ -4,6 +4,11 @@ import Link from "next/link";
 import { getDirectorDashboardMetrics } from "@/app/actions/directorDashboard";
 import { getDetalleCursoDocente } from "@/app/actions/docente";
 import { getRecepcionDashboardMetrics } from "@/app/actions/recepcion";
+import {
+  getEstadoWhatsAppAction,
+  conectarWhatsAppAction,
+  desconectarWhatsAppAction,
+} from "@/app/actions/whatsapp";
 
 import { createClient } from "@/utils/supabase/client";
 import { getCursosDocente } from "@/app/actions/docente";
@@ -122,10 +127,14 @@ export default function DashboardHome() {
 
   const consultarEstadoWhatsApp = async () => {
     try {
-      const res = await fetch("/api/whatsapp");
-      if (res.ok) {
-        const data = await res.json();
-        setWaStatus(data);
+      const data = await getEstadoWhatsAppAction();
+      if (!data.error) {
+        setWaStatus({
+          status: data.status,
+          qrCodeDataUrl: data.qrCodeDataUrl,
+          phoneNumber: data.phoneNumber,
+          lastConnected: data.lastConnected,
+        });
       }
     } catch (err) {
       console.error("Error consultando estado WhatsApp:", err);
@@ -135,15 +144,13 @@ export default function DashboardHome() {
   const handleConectarWhatsApp = async () => {
     setCargandoWa(true);
     try {
-      const res = await fetch("/api/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "connect" }),
+      const data = await conectarWhatsAppAction();
+      setWaStatus({
+        status: data.status,
+        qrCodeDataUrl: data.qrCodeDataUrl,
+        phoneNumber: data.phoneNumber,
+        lastConnected: data.lastConnected,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setWaStatus(data);
-      }
     } catch (err) {
       console.error("Error conectando WhatsApp:", err);
     } finally {
@@ -155,15 +162,13 @@ export default function DashboardHome() {
     if (!confirm("¿Deseas desconectar la sesión de WhatsApp del centro?")) return;
     setCargandoWa(true);
     try {
-      const res = await fetch("/api/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "disconnect" }),
+      const data = await desconectarWhatsAppAction();
+      setWaStatus({
+        status: data.status,
+        qrCodeDataUrl: data.qrCodeDataUrl,
+        phoneNumber: data.phoneNumber,
+        lastConnected: data.lastConnected,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setWaStatus(data);
-      }
     } catch (err) {
       console.error("Error desconectando WhatsApp:", err);
     } finally {

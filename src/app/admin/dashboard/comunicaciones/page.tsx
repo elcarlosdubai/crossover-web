@@ -14,6 +14,12 @@ import {
 } from "@/app/actions/comunicaciones";
 import BroadcastDripAdmin from "@/app/admin/dashboard/broadcast/page";
 import { getDateTimeLocalRD } from "@/lib/dateRD";
+import {
+  getEstadoWhatsAppAction,
+  conectarWhatsAppAction,
+  desconectarWhatsAppAction,
+  enviarPruebaWhatsAppAction,
+} from "@/app/actions/whatsapp";
 
 const PLANTILLAS_INICIALES: PlantillaConfig[] = [
   {
@@ -128,10 +134,14 @@ export default function CentroDeMandoComunicaciones() {
 
   const consultarEstadoWhatsApp = async () => {
     try {
-      const res = await fetch("/api/whatsapp");
-      if (res.ok) {
-        const data = await res.json();
-        setWaStatus(data);
+      const data = await getEstadoWhatsAppAction();
+      if (!data.error) {
+        setWaStatus({
+          status: data.status,
+          qrCodeDataUrl: data.qrCodeDataUrl,
+          phoneNumber: data.phoneNumber,
+          lastConnected: data.lastConnected,
+        });
       }
     } catch (err) {
       console.error("Error consultando estado WhatsApp:", err);
@@ -141,15 +151,13 @@ export default function CentroDeMandoComunicaciones() {
   const handleConectarWhatsApp = async () => {
     setCargandoWa(true);
     try {
-      const res = await fetch("/api/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "connect" }),
+      const data = await conectarWhatsAppAction();
+      setWaStatus({
+        status: data.status,
+        qrCodeDataUrl: data.qrCodeDataUrl,
+        phoneNumber: data.phoneNumber,
+        lastConnected: data.lastConnected,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setWaStatus(data);
-      }
     } catch (err) {
       console.error("Error conectando WhatsApp:", err);
     } finally {
@@ -161,15 +169,13 @@ export default function CentroDeMandoComunicaciones() {
     if (!confirm("¿Deseas desconectar el bot de WhatsApp? Tendrás que escanear el QR nuevamente.")) return;
     setCargandoWa(true);
     try {
-      const res = await fetch("/api/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "disconnect" }),
+      const data = await desconectarWhatsAppAction();
+      setWaStatus({
+        status: data.status,
+        qrCodeDataUrl: data.qrCodeDataUrl,
+        phoneNumber: data.phoneNumber,
+        lastConnected: data.lastConnected,
       });
-      if (res.ok) {
-        const data = await res.json();
-        setWaStatus(data);
-      }
     } catch (err) {
       console.error("Error desconectando WhatsApp:", err);
     } finally {
@@ -186,16 +192,10 @@ export default function CentroDeMandoComunicaciones() {
     setEnviandoTest(true);
     setResultadoTest(null);
     try {
-      const res = await fetch("/api/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "test_message",
-          telefono: telefonoTest.trim(),
-          mensaje: "🚀 ¡Conexión exitosa! Este es un mensaje de prueba oficial desde el Centro de Mando Crossover.",
-        }),
-      });
-      const data = await res.json();
+      const data = await enviarPruebaWhatsAppAction(
+        telefonoTest.trim(),
+        "🚀 ¡Conexión exitosa! Este es un mensaje de prueba oficial desde el Centro de Mando Crossover."
+      );
       if (data.success) {
         setResultadoTest({ ok: true, msg: "¡Mensaje de prueba entregado con éxito!" });
       } else {
