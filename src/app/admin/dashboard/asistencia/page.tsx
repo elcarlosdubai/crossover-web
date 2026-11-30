@@ -2,12 +2,16 @@
 import React, { useState, useEffect } from "react";
 import { getAuditoriaAsistenciasDirector } from "@/app/actions/asistencia";
 import { getTodayRD } from "@/lib/dateRD";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 export default function AsistenciaDirectorPage() {
   const [data, setData] = useState<any>(null);
   const [fecha, setFecha] = useState(getTodayRD());
   const [loading, setLoading] = useState(true);
   const [selectedCurso, setSelectedCurso] = useState<any>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   useEffect(() => {
     loadAuditoria(fecha);
@@ -15,10 +19,20 @@ export default function AsistenciaDirectorPage() {
 
   async function loadAuditoria(f: string) {
     setLoading(true);
+    setPage(1);
     const res = await getAuditoriaAsistenciasDirector(f);
     setData(res);
     setLoading(false);
   }
+
+  const cursosFiltrados = (data?.resumenCursos || []).filter((c: any) => {
+    const q = busqueda.toLowerCase().trim();
+    if (!q) return true;
+    const prof = c.profesor?.nombre || "";
+    return `${c.nombre} ${c.tipo} ${prof}`.toLowerCase().includes(q);
+  });
+
+  const cursosPaginados = cursosFiltrados.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -95,10 +109,22 @@ export default function AsistenciaDirectorPage() {
           </div>
 
           {/* Table of Courses Attendance Status */}
-          <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden mb-8">
-            <div className="p-5 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-              <h3 className="font-black text-gray-900">Estado de Pase de Lista por Clase</h3>
-              <span className="text-xs text-gray-500 font-medium">Fecha evaluada: {fecha}</span>
+          <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden mb-4">
+            <div className="p-5 border-b border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+              <div>
+                <h3 className="font-black text-gray-900">Estado de Pase de Lista por Clase</h3>
+                <span className="text-xs text-gray-500 font-medium">Fecha evaluada: {fecha}</span>
+              </div>
+              <input
+                type="text"
+                value={busqueda}
+                onChange={(e) => {
+                  setPage(1);
+                  setBusqueda(e.target.value);
+                }}
+                placeholder="Buscar curso o profesor..."
+                className="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs font-medium focus:outline-none focus:border-primary"
+              />
             </div>
 
             <div className="overflow-x-auto">
@@ -115,7 +141,7 @@ export default function AsistenciaDirectorPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {data.resumenCursos.map((c: any) => (
+                  {cursosPaginados.map((c: any) => (
                     <tr key={c.id} className="hover:bg-gray-50 transition-colors">
                       <td className="py-4 px-6">
                         <p className="font-bold text-gray-900">{c.nombre}</p>
@@ -165,6 +191,16 @@ export default function AsistenciaDirectorPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <div className="mb-8">
+            <PaginationBar
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={cursosFiltrados.length}
+              onPageChange={setPage}
+              label="aulas"
+            />
           </div>
 
           {/* Modal Detalle de Alumnos de ese curso */}

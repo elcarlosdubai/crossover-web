@@ -70,6 +70,89 @@ export async function getEstudiantesDirector(cursoId?: string) {
   }
 }
 
+export async function getEstudiantesPaginados({
+  page = 1,
+  pageSize = 25,
+  cursoId = "todos",
+  busqueda = "",
+}: {
+  page?: number;
+  pageSize?: number;
+  cursoId?: string;
+  busqueda?: string;
+}) {
+  try {
+    await requireRole(ROLES_ESTUDIANTES);
+    const safePage = Math.max(1, page);
+    const safeSize = Math.min(100, Math.max(1, pageSize));
+    const from = (safePage - 1) * safeSize;
+    const to = from + safeSize - 1;
+
+    let query = supabase
+      .from("estudiantes")
+      .select(
+        `
+        *,
+        curso:cursos(id, nombre, tipo, hora_inicio, hora_fin, profesor:perfiles_usuarios(nombre))
+      `,
+        { count: "exact" }
+      )
+      .order("nombres", { ascending: true });
+
+    if (cursoId && cursoId !== "todos") {
+      query = query.eq("curso_id", cursoId);
+    }
+
+    const q = busqueda.trim().replace(/[,%()]/g, "");
+    if (q) {
+      query = query.or(`nombres.ilike.%${q}%,apellidos.ilike.%${q}%,matricula.ilike.%${q}%,tutor_nombre.ilike.%${q}%`);
+    }
+
+    const { data: estudiantes, count, error } = await query.range(from, to);
+    if (error) throw error;
+
+    const ids = (estudiantes || []).map((e: any) => e.id);
+    if (ids.length === 0) {
+      return { items: [], total: count || 0, page: safePage, pageSize: safeSize };
+    }
+
+    const [{ data: asistencias }, { data: calificaciones }] = await Promise.all([
+      supabase.from("asistencias").select("estudiante_id, estado").in("estudiante_id", ids),
+      supabase.from("calificaciones").select("estudiante_id, nota, periodo").in("estudiante_id", ids),
+    ]);
+
+    const items = (estudiantes || []).map((est: any) => {
+      const asistenciasEst = (asistencias || []).filter((a: any) => a.estudiante_id === est.id);
+      const totalAsist = asistenciasEst.length;
+      const presentes = asistenciasEst.filter((a: any) => a.estado === "PRESENTE").length;
+      const ausencias = asistenciasEst.filter((a: any) => a.estado === "AUSENTE").length;
+      const pctAsistencia = totalAsist > 0 ? Math.round((presentes / totalAsist) * 100) : 100;
+
+      const todasNotasEst = (calificaciones || []).filter((c: any) => c.estudiante_id === est.id);
+      const notasEst = todasNotasEst.filter((c: any) => (c.periodo || 1) === 1);
+      const fuente = notasEst.length > 0 ? notasEst : todasNotasEst;
+      const sumaNotas = fuente.reduce((acc: number, curr: any) => acc + (Number(curr.nota) || 0), 0);
+      const promedioNotas = fuente.length > 0 ? Math.round(sumaNotas) : null;
+
+      return {
+        ...est,
+        metricas: {
+          totalAsistencias: totalAsist,
+          presentes,
+          ausencias,
+          pctAsistencia,
+          promedioNotas,
+        },
+      };
+    });
+
+    return { items, total: count || 0, page: safePage, pageSize: safeSize };
+  } catch (err: any) {
+    console.error("Error en getEstudiantesPaginados:", err);
+    return { items: [], total: 0, page: 1, pageSize: 25 };
+  }
+}
+
 export async function createEstudiante(data: {
   nombres: string;
   apellidos: string;

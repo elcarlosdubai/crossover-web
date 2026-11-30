@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
-  getEstudiantesDirector, 
+  getEstudiantesPaginados, 
   createEstudiante, 
   updateEstudiante,
   deleteEstudiante,
@@ -11,6 +11,7 @@ import {
   getExpedienteCompletoEstudiante 
 } from "@/app/actions/estudiantes";
 import { getCursos } from "@/app/actions/cursos";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 export default function GestorEstudiantesPage() {
   const router = useRouter();
@@ -19,6 +20,10 @@ export default function GestorEstudiantesPage() {
   const [filtroCurso, setFiltroCurso] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
   const [busqueda, setBusqueda] = useState("");
+  const [debouncedBusqueda, setDebouncedBusqueda] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalEstudiantes, setTotalEstudiantes] = useState(0);
+  const PAGE_SIZE = 25;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
@@ -53,20 +58,36 @@ export default function GestorEstudiantesPage() {
   });
 
   useEffect(() => {
+    getCursos().then((curData) => {
+      setCursos(curData);
+      if (curData.length > 0 && !formData.curso_id) {
+        setFormData(prev => ({ ...prev, curso_id: curData[0].id }));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPage(1);
+      setDebouncedBusqueda(busqueda);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [busqueda]);
+
+  useEffect(() => {
     loadData();
-  }, [filtroCurso]);
+  }, [filtroCurso, page, debouncedBusqueda]);
 
   async function loadData() {
     setLoading(true);
-    const [estData, curData] = await Promise.all([
-      getEstudiantesDirector(filtroCurso),
-      getCursos()
-    ]);
-    setEstudiantes(estData);
-    setCursos(curData);
-    if (curData.length > 0 && !formData.curso_id) {
-      setFormData(prev => ({ ...prev, curso_id: curData[0].id }));
-    }
+    const res = await getEstudiantesPaginados({
+      page,
+      pageSize: PAGE_SIZE,
+      cursoId: filtroCurso,
+      busqueda: debouncedBusqueda,
+    });
+    setEstudiantes(res.items);
+    setTotalEstudiantes(res.total);
     setLoading(false);
   }
 
@@ -162,13 +183,7 @@ export default function GestorEstudiantesPage() {
     setTimeout(() => setCopiedToken(null), 2500);
   };
 
-  const filtrados = estudiantes.filter(e => {
-    const query = busqueda.toLowerCase();
-    const nombreCompleto = `${e.nombres} ${e.apellidos}`.toLowerCase();
-    const matricula = (e.matricula || "").toLowerCase();
-    const tutor = (e.tutor_nombre || "").toLowerCase();
-    return nombreCompleto.includes(query) || matricula.includes(query) || tutor.includes(query);
-  });
+  const filtrados = estudiantes;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-12">
@@ -213,7 +228,10 @@ export default function GestorEstudiantesPage() {
           <span className="text-xs font-bold text-gray-400 uppercase tracking-wider shrink-0">Curso:</span>
           <select
             value={filtroCurso}
-            onChange={e => setFiltroCurso(e.target.value)}
+            onChange={e => {
+              setPage(1);
+              setFiltroCurso(e.target.value);
+            }}
             className="w-full md:w-auto bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-primary"
           >
             <option value="todos">Todos los Cursos</option>
@@ -236,6 +254,7 @@ export default function GestorEstudiantesPage() {
           <h3 className="font-bold text-gray-800 text-sm">No se encontraron estudiantes</h3>
         </div>
       ) : (
+        <>
         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
           <div className="divide-y divide-gray-100">
             {filtrados.map(est => {
@@ -299,6 +318,14 @@ export default function GestorEstudiantesPage() {
             })}
           </div>
         </div>
+        <PaginationBar
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={totalEstudiantes}
+          onPageChange={setPage}
+          label="estudiantes"
+        />
+      </>
       )}
 
       {/* ========================================================================= */}
