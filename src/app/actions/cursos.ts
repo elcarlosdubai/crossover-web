@@ -285,15 +285,20 @@ export async function getDetalleCursoCompleto(cursoId: string) {
       const tardanzas = estAsist.filter(a => a.estado === 'TARDANZA').length;
       const pct = totalAsist > 0 ? Math.round((presentes / totalAsist) * 100) : 100;
 
-      // Calcular nota final ponderada según los criterios del curso (suma directa de puntos)
+      // Calcular nota final ponderada según los criterios del curso (usando nota ?? calificacion)
       let notaPonderada = 0;
       let tieneNotas = false;
+      const califsEst = calificaciones.filter(c => c.estudiante_id === est.id);
+      const periodoActivo = califsEst.find(c => c.periodo)?.periodo || null;
+      const califsPeriodo = periodoActivo ? califsEst.filter(c => c.periodo === periodoActivo) : califsEst;
+
       if (curso.criterios && curso.criterios.length > 0) {
         curso.criterios.forEach((crit: any) => {
-          const cRecord = calificaciones.find(c => c.estudiante_id === est.id && c.criterio_id === crit.id);
-          if (cRecord && cRecord.calificacion !== undefined && cRecord.calificacion !== null) {
+          const cRecord = califsPeriodo.find(c => c.criterio_id === crit.id);
+          const rawVal = cRecord ? (cRecord.nota !== undefined && cRecord.nota !== null ? cRecord.nota : cRecord.calificacion) : null;
+          if (rawVal !== undefined && rawVal !== null) {
             tieneNotas = true;
-            let val = Number(cRecord.nota !== undefined && cRecord.nota !== null ? cRecord.nota : cRecord.calificacion);
+            let val = Number(rawVal);
             const maxPts = Number(crit.porcentaje) || 20;
             if (val > maxPts) {
               val = Math.round(((val * maxPts) / 100) * 10) / 10;
