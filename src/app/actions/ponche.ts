@@ -509,6 +509,38 @@ export async function eliminarPoncheAction(id: string) {
   }
 }
 
+export async function actualizarObservacionPoncheAction({
+  id,
+  observaciones,
+  tipo,
+}: {
+  id: string;
+  observaciones: string;
+  tipo?: TipoPonche;
+}) {
+  try {
+    await requireRole(["admin", "director"]);
+    const store = await readAllPonches();
+    const cleanObs = observaciones.trim();
+    if (store.useTable) {
+      const payload: Record<string, any> = { observaciones: cleanObs || null };
+      if (tipo) payload.tipo = tipo;
+      await supabase.from("ponches_docentes").update(payload).eq("id", id);
+    } else {
+      const updated = store.rows.map((r) =>
+        r.id === id
+          ? { ...r, observaciones: cleanObs || null, ...(tipo ? { tipo } : {}) }
+          : r
+      );
+      await saveFallbackPonches(updated);
+    }
+    revalidatePath("/admin/dashboard/ponche");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
 export async function actualizarConfigMaestroPoncheAction({
   profesorId,
   codigoPonche,
