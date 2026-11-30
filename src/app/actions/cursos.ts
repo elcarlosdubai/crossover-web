@@ -156,29 +156,57 @@ export async function updateCurso(data: {
       return { success: false, error: cursoErr.message };
     }
 
-    // 2. Reemplazar o actualizar criterios de evaluación
+    // 2. Actualizar criterios de evaluación sin destruir calificaciones existentes
     if (data.criterios && data.criterios.length > 0) {
-      // Eliminar criterios antiguos del curso
-      await supabase
+      const { data: existingCrits } = await supabase
         .from('criterios_evaluacion')
-        .delete()
-        .eq('curso_id', data.id);
+        .select('id, nombre, porcentaje, es_asistencia_automatica, orden')
+        .eq('curso_id', data.id)
+        .order('orden', { ascending: true });
 
-      // Insertar nuevos criterios actualizados
-      const criteriaRows = data.criterios.map((c, idx) => ({
-        curso_id: data.id,
-        nombre: c.nombre,
-        porcentaje: c.porcentaje,
-        es_asistencia_automatica: c.es_asistencia_automatica || false,
-        orden: idx + 1
-      }));
+      const currentList = existingCrits || [];
+      const sameStructure =
+        currentList.length === data.criterios.length &&
+        currentList.every((ec, idx) => {
+          const nc = data.criterios[idx];
+          return (
+            ec.nombre === nc.nombre &&
+            Number(ec.porcentaje) === Number(nc.porcentaje) &&
+            Boolean(ec.es_asistencia_automatica) === Boolean(nc.es_asistencia_automatica)
+          );
+        });
 
-      const { error: critErr } = await supabase
-        .from('criterios_evaluacion')
-        .insert(criteriaRows);
+      // Solo actualizamos si realmente hubo cambios en criterios (preservando IDs para no borrar notas en cascada)
+      if (!sameStructure) {
+        const minLen = Math.min(currentList.length, data.criterios.length);
 
-      if (critErr) {
-        console.error("Error reinsertando criterios:", critErr);
+        for (let i = 0; i < minLen; i++) {
+          const ec = currentList[i];
+          const nc = data.criterios[i];
+          await supabase
+            .from('criterios_evaluacion')
+            .update({
+              nombre: nc.nombre,
+              porcentaje: nc.porcentaje,
+              es_asistencia_automatica: nc.es_asistencia_automatica || false,
+              orden: i + 1,
+            })
+            .eq('id', ec.id);
+        }
+
+        if (data.criterios.length > currentList.length) {
+          const extraRows = data.criterios.slice(currentList.length).map((c, idx) => ({
+            curso_id: data.id,
+            nombre: c.nombre,
+            porcentaje: c.porcentaje,
+            es_asistencia_automatica: c.es_asistencia_automatica || false,
+            orden: currentList.length + idx + 1,
+          }));
+          await supabase.from('criterios_evaluacion').insert(extraRows);
+        } else if (currentList.length > data.criterios.length) {
+          const idsToDelete = currentList.slice(data.criterios.length).map(c => c.id);
+          await supabase.from('criterios_evaluacion').delete().in('id', idsToDelete);
+        }
       }
     }
 
