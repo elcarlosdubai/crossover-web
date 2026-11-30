@@ -4,6 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/utils/supabase/server";
 import { getTodayRD } from "@/lib/dateRD";
+import { crearTokenConfigPin, verificarTokenConfigPin } from "@/lib/poncheToken";
+import { enviarEmailConfirmacion } from "@/lib/email";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://dummy.supabase.co";
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "dummy";
@@ -559,6 +561,205 @@ export async function validarSalidaKioscoAction(pinODocumento: string) {
 
     if (!error) return { success: true };
     return { success: false, error: "Contraseña incorrecta." };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+async function verificarPinDisponible(pin: string, profesorId: string): Promise<string | null> {
+  const { data: listRes } = await supabase.auth.admin.listUsers({ perPage: 500 });
+  const clash = (listRes?.users || []).find(
+    (u) => u.id !== profesorId && String(u.user_metadata?.pin_ponche || "").trim() === pin
+  );
+  if (clash) {
+    return "Ese PIN ya está siendo utilizado por otro docente. Elige uno diferente.";
+  }
+  return null;
+}
+
+export async function actualizarPinMaestroPrivadoAction({
+  profesorId,
+  pinPonche,
+}: {
+  profesorId: string;
+  pinPonche: string;
+}) {
+  try {
+    await requireRole(["admin", "director"]);
+    const pin = pinPonche.trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      return { success: false, error: "El PIN debe tener entre 4 y 6 dígitos numéricos." };
+    }
+    const clashErr = await verificarPinDisponible(pin, profesorId);
+    if (clashErr) return { success: false, error: clashErr };
+
+    const { data: userRes, error: getErr } = await supabase.auth.admin.getUserById(profesorId);
+    if (getErr || !userRes?.user) {
+      return { success: false, error: "Docente no encontrado en Auth." };
+    }
+    const meta = userRes.user.user_metadata || {};
+    const { error: upErr } = await supabase.auth.admin.updateUserById(profesorId, {
+      user_metadata: {
+        ...meta,
+        pin_ponche: pin,
+      },
+    });
+    if (upErr) return { success: false, error: upErr.message };
+    revalidatePath("/admin/dashboard/ponche");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function generarLinkPinAction({
+  profesorId,
+  origin,
+}: {
+  profesorId: string;
+  origin: string;
+}) {
+  try {
+    await requireRole(["admin", "director"]);
+    const token = crearTokenConfigPin(profesorId, 72);
+    const base = (origin || process.env.NEXT_PUBLIC_SITE_URL || "https://crossoverrd.com").replace(/\/$/, "");
+    return {
+      success: true,
+      url: `${base}/ponche/configurar-pin?token=${encodeURIComponent(token)}`,
+    };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function enviarInvitacionPinAction({
+  profesorId,
+  origin,
+}: {
+  profesorId: string;
+  origin: string;
+}) {
+  try {
+    await requireRole(["admin", "director"]);
+    const { data: userRes, error: getErr } = await supabase.auth.admin.getUserById(profesorId);
+    if (getErr || !userRes?.user) {
+      return { success: false, error: "Docente no encontrado." };
+    }
+
+    const email = userRes.user.email || "";
+    if (!email || email.endsWith(".local")) {
+      return {
+        success: false,
+        error: `El correo "${email || "vacío"}" no es un correo real. Usa "Copiar Link" para enviárselo por WhatsApp o actualiza su email.`,
+      };
+    }
+
+    const nombre =
+      userRes.user.user_metadata?.nombre_completo ||
+      userRes.user.user_metadata?.full_name ||
+      email.split("@")[0];
+    const codigoPonche =
+      userRes.user.user_metadata?.codigo_ponche ||
+      `CK-${profesorId.slice(0, 4).toUpperCase()}`;
+
+    const token = crearTokenConfigPin(profesorId, 72);
+    const base = (origin || process.env.NEXT_PUBLIC_SITE_URL || "https://crossoverrd.com").replace(/\/$/, "");
+    const link = `${base}/ponche/configurar-pin?token=${encodeURIComponent(token)}`;
+
+    const customHtml = `
+      <!DOCTYPE html>
+      <html lang="es">
+      <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+      <body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;">
+          <tr>
+            <td style="background:#990000;padding:24px 28px;color:#ffffff;">
+              <h1 style="margin:0;font-size:20px;font-weight:900;">CROSSOVER CENTRO EDUCATIVO</h1>
+              <p style="margin:4px 0 0;font-size:12px;opacity:0.9;">Configuración de PIN y Carnet QR de Ponche</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 12px;font-size:15px;font-weight:700;">Hola, ${nombre}</p>
+              <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#475569;">
+                Desde este enlace privado puedes crear tu <strong>PIN personal de 4 dígitos</strong> y descargar tu <strong>código QR de ponche</strong> para registrar tus entradas y salidas en el Kiosco del centro.
+              </p>
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin-bottom:20px;">
+                <p style="margin:0;font-size:11px;text-transform:uppercase;color:#64748b;font-weight:700;">Tu código de docente</p>
+                <p style="margin:4px 0 0;font-size:20px;font-weight:900;font-family:monospace;color:#0f172a;">${codigoPonche}</p>
+              </div>
+              <p style="text-align:center;margin:24px 0;">
+                <a href="${link}" style="display:inline-block;background:#990000;color:#ffffff;text-decoration:none;font-weight:800;font-size:14px;padding:14px 28px;border-radius:12px;">
+                  Crear mi PIN y Ver mi QR
+                </a>
+              </p>
+              <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
+                Este enlace es personal y expira en <strong>72 horas</strong>. Nadie más tendrá acceso a tu PIN. Si el botón no funciona, copia y pega este enlace en tu navegador:<br>
+                <span style="word-break:break-all;color:#334155;">${link}</span>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const mailRes = await enviarEmailConfirmacion({
+      to: email,
+      subject: "Configura tu PIN y descarga tu QR de Ponche · Crossover",
+      nombre,
+      curso: "Control de Ponche Docente",
+      horario: codigoPonche,
+      customHtml,
+    });
+
+    if (!mailRes.success) {
+      return { success: false, error: mailRes.error || "No se pudo enviar el correo." };
+    }
+
+    return { success: true, email, url: link };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function configurarPinPorTokenAction({
+  token,
+  pin,
+}: {
+  token: string;
+  pin: string;
+}) {
+  try {
+    const check = verificarTokenConfigPin(token);
+    if (!check.valid || !check.profesorId) {
+      return { success: false, error: check.error || "Enlace inválido." };
+    }
+
+    const cleanPin = pin.trim();
+    if (!/^\d{4,6}$/.test(cleanPin)) {
+      return { success: false, error: "El PIN debe tener entre 4 y 6 dígitos numéricos." };
+    }
+
+    const clashErr = await verificarPinDisponible(cleanPin, check.profesorId);
+    if (clashErr) return { success: false, error: clashErr };
+
+    const { data: userRes, error: getErr } = await supabase.auth.admin.getUserById(check.profesorId);
+    if (getErr || !userRes?.user) {
+      return { success: false, error: "Usuario no encontrado." };
+    }
+
+    const meta = userRes.user.user_metadata || {};
+    const { error: upErr } = await supabase.auth.admin.updateUserById(check.profesorId, {
+      user_metadata: {
+        ...meta,
+        pin_ponche: cleanPin,
+      },
+    });
+    if (upErr) return { success: false, error: upErr.message };
+
+    revalidatePath("/admin/dashboard/ponche");
+    return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message };
   }

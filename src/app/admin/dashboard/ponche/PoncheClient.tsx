@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
   PoncheRecord,
   MaestroPoncheConfig,
@@ -11,6 +12,9 @@ import {
   guardarRegistroPoncheManualAction,
   eliminarPoncheAction,
   actualizarConfigMaestroPoncheAction,
+  actualizarPinMaestroPrivadoAction,
+  generarLinkPinAction,
+  enviarInvitacionPinAction,
   validarSalidaKioscoAction,
 } from "@/app/actions/ponche";
 import PaginationBar from "@/components/ui/PaginationBar";
@@ -102,9 +106,89 @@ export default function PoncheClient({
   });
   const [savingManual, setSavingManual] = useState(false);
 
-  // Edición inline de PIN / Tarifa
+  // Edición inline de Código / Tarifa
   const [editingCfg, setEditingCfg] = useState<Record<string, { codigo: string; pin: string; tarifa: string }>>({});
   const [savingCfgId, setSavingCfgId] = useState<string | null>(null);
+
+  // Popup privado de PIN (tapa toda la pantalla para proteger tarifas/PINs de otros)
+  const [privatePinModal, setPrivatePinModal] = useState<{ id: string; nombre: string; codigo: string } | null>(null);
+  const [privatePin, setPrivatePin] = useState("");
+  const [privatePinConfirm, setPrivatePinConfirm] = useState("");
+  const [privatePinErr, setPrivatePinErr] = useState("");
+  const [savingPrivatePin, setSavingPrivatePin] = useState(false);
+
+  // Invitación por correo / WhatsApp y visor QR
+  const [sendingMailId, setSendingMailId] = useState<string | null>(null);
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
+  const [qrModal, setQrModal] = useState<{ nombre: string; codigo: string; dataUrl: string } | null>(null);
+
+  const handleSavePrivatePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!privatePinModal) return;
+    setPrivatePinErr("");
+    const clean = privatePin.trim();
+    if (!/^\d{4,6}$/.test(clean)) {
+      setPrivatePinErr("El PIN debe tener entre 4 y 6 dígitos numéricos.");
+      return;
+    }
+    if (clean !== privatePinConfirm.trim()) {
+      setPrivatePinErr("Los PINs no coinciden.");
+      return;
+    }
+    setSavingPrivatePin(true);
+    const res = await actualizarPinMaestroPrivadoAction({
+      profesorId: privatePinModal.id,
+      pinPonche: clean,
+    });
+    setSavingPrivatePin(false);
+    if (res.success) {
+      setPrivatePinModal(null);
+      setPrivatePin("");
+      setPrivatePinConfirm("");
+      await refreshAll();
+      alert(`PIN de ${privatePinModal.nombre} actualizado de forma privada.`);
+    } else {
+      setPrivatePinErr(res.error || "No se pudo guardar el PIN.");
+    }
+  };
+
+  const handleSendInviteEmail = async (m: MaestroPoncheConfig) => {
+    setSendingMailId(m.id);
+    const res = await enviarInvitacionPinAction({
+      profesorId: m.id,
+      origin: window.location.origin,
+    });
+    setSendingMailId(null);
+    if (res.success) {
+      alert(`Correo enviado a ${res.email} con su enlace privado y código QR.`);
+    } else {
+      alert(res.error || "No se pudo enviar el correo.");
+    }
+  };
+
+  const handleCopyInviteLink = async (m: MaestroPoncheConfig) => {
+    const res = await generarLinkPinAction({
+      profesorId: m.id,
+      origin: window.location.origin,
+    });
+    if (res.success && res.url) {
+      await navigator.clipboard.writeText(res.url);
+      setCopiedLinkId(m.id);
+      setTimeout(() => setCopiedLinkId((prev) => (prev === m.id ? null : prev)), 2500);
+    } else {
+      alert(res.error || "No se pudo generar el enlace.");
+    }
+  };
+
+  const handleOpenQrModal = async (m: MaestroPoncheConfig) => {
+    const cur = editingCfg[m.id]?.codigo || m.codigo_ponche;
+    const dataUrl = await QRCode.toDataURL(cur, {
+      width: 340,
+      margin: 2,
+      color: { dark: "#0f172a", light: "#ffffff" },
+    });
+    setQrModal({ nombre: m.nombre, codigo: cur, dataUrl });
+  };
 
   useEffect(() => {
     const updateClock = () => {
@@ -974,8 +1058,10 @@ export default function PoncheClient({
       {tab === "config" && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100">
-            <h2 className="text-sm font-extrabold text-slate-900">Códigos, PINs y Tarifas por Hora</h2>
-            <p className="text-xs text-slate-500">Cada maestro usa su PIN de 4 dígitos o código corto (`CK-01`) para ponchar.</p>
+            <h2 className="text-sm font-extrabold text-slate-900">Códigos, PINs Privados, QR y Tarifas por Hora</h2>
+            <p className="text-xs text-slate-500">
+              Los PINs están ocultos por privacidad. Puedes enviarle al maestro un enlace por correo/WhatsApp para que cree su PIN y descargue su QR, o usar <strong>Definir PIN</strong> en modo pantalla privada.
+            </p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -983,8 +1069,9 @@ export default function PoncheClient({
                 <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-400">
                   <th className="py-3 px-5">Maestro</th>
                   <th className="py-3 px-4">Código Ponche</th>
-                  <th className="py-3 px-4">PIN (4 dígitos)</th>
+                  <th className="py-3 px-4">PIN Privado</th>
                   <th className="py-3 px-4">Tarifa por Hora (RD$)</th>
+                  <th className="py-3 px-4">Invitación / QR</th>
                   <th className="py-3 px-5 text-right">Guardar</th>
                 </tr>
               </thead>
@@ -995,6 +1082,7 @@ export default function PoncheClient({
                     pin: m.pin_ponche,
                     tarifa: String(m.tarifa_hora || 0),
                   };
+                  const tienePin = Boolean(m.pin_ponche && m.pin_ponche.trim().length >= 4);
                   return (
                     <tr key={m.id}>
                       <td className="py-3 px-5 font-bold text-slate-900">
@@ -1010,13 +1098,25 @@ export default function PoncheClient({
                         />
                       </td>
                       <td className="py-3 px-4">
-                        <input
-                          type="text"
-                          maxLength={6}
-                          value={cur.pin}
-                          onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, pin: e.target.value } })}
-                          className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
-                        />
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-1 rounded-lg font-mono font-bold text-[11px] ${
+                            tienePin ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                          }`}>
+                            {tienePin ? "••••" : "Sin PIN"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPrivatePin("");
+                              setPrivatePinConfirm("");
+                              setPrivatePinErr("");
+                              setPrivatePinModal({ id: m.id, nombre: m.nombre, codigo: cur.codigo });
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer"
+                          >
+                            Definir PIN
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <input
@@ -1026,6 +1126,38 @@ export default function PoncheClient({
                           onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, tarifa: e.target.value } })}
                           className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
                         />
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={sendingMailId === m.id}
+                            onClick={() => handleSendInviteEmail(m)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#990000] hover:bg-[#800000] text-white font-bold text-[11px] cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                            title="Enviar enlace por correo para crear PIN y descargar QR"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">mail</span>
+                            <span>{sendingMailId === m.id ? "Enviando..." : "Enviar Correo"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyInviteLink(m)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer flex items-center gap-1"
+                            title="Copiar enlace único para enviar por WhatsApp"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">link</span>
+                            <span>{copiedLinkId === m.id ? "¡Copiado!" : "Copiar Link"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenQrModal(m)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer flex items-center gap-1"
+                            title="Ver y descargar código QR del docente"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">qr_code_2</span>
+                            <span>QR</span>
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-5 text-right">
                         <button
@@ -1306,6 +1438,116 @@ export default function PoncheClient({
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {/* ================= MODAL PRIVADO DE PIN (Tapa tarifas y otros maestros) ================= */}
+      {privatePinModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSavePrivatePin}
+            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl text-center"
+          >
+            <div>
+              <span className="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold uppercase tracking-wider">
+                Modo Privado
+              </span>
+              <h3 className="text-xl font-black text-slate-900 mt-2">{privatePinModal.nombre}</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Código: <span className="font-mono font-bold text-slate-800">{privatePinModal.codigo}</span> · Digita tu PIN personal de 4 a 6 dígitos.
+              </p>
+            </div>
+
+            <div className="space-y-3 text-left">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Nuevo PIN (4 a 6 números)</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  value={privatePin}
+                  onChange={(e) => setPrivatePin(e.target.value.replace(/\D/g, ""))}
+                  placeholder="••••"
+                  required
+                  className="w-full text-center text-2xl font-mono font-black tracking-[0.5em] py-3 px-4 rounded-2xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-[#990000]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Confirmar PIN</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={privatePinConfirm}
+                  onChange={(e) => setPrivatePinConfirm(e.target.value.replace(/\D/g, ""))}
+                  placeholder="••••"
+                  required
+                  className="w-full text-center text-2xl font-mono font-black tracking-[0.5em] py-3 px-4 rounded-2xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-[#990000]"
+                />
+              </div>
+            </div>
+
+            {privatePinErr && (
+              <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5">
+                {privatePinErr}
+              </p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPrivatePinModal(null);
+                  setPrivatePin("");
+                  setPrivatePinConfirm("");
+                  setPrivatePinErr("");
+                }}
+                className="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingPrivatePin}
+                className="flex-1 py-3 rounded-2xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {savingPrivatePin ? "Guardando..." : "Guardar PIN"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ================= MODAL QR DEL MAESTRO ================= */}
+      {qrModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#990000]">Carnet QR de Ponche</p>
+              <h3 className="text-lg font-black text-slate-900 mt-1">{qrModal.nombre}</h3>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col items-center gap-2">
+              <img src={qrModal.dataUrl} alt={`QR ${qrModal.codigo}`} className="w-52 h-52 rounded-xl bg-white p-2 border border-slate-200" />
+              <span className="font-mono font-black text-sm text-slate-900">{qrModal.codigo}</span>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setQrModal(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <a
+                href={qrModal.dataUrl}
+                download={`QR-Ponche-${qrModal.codigo}.png`}
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold"
+              >
+                Descargar PNG
+              </a>
+            </div>
+          </div>
         </div>
       )}
     </div>
