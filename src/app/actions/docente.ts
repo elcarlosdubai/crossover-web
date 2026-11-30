@@ -14,7 +14,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 // Obtener los cursos asignados al docente o todos si es Admin/Director
 export async function getCursosDocente(profesorEmail?: string, userRol?: string) {
   try {
-    await requireRole(ROLES_DOCENTE);
+    const { user, perfil } = await requireRole(ROLES_DOCENTE);
     let query = supabase
       .from('cursos')
       .select(`
@@ -25,15 +25,20 @@ export async function getCursosDocente(profesorEmail?: string, userRol?: string)
       .eq('activo', true)
       .order('nombre', { ascending: true });
 
-    if (userRol === 'profesor' && profesorEmail) {
-      const { data: profProfile } = await supabase
-        .from('perfiles_usuarios')
-        .select('id')
-        .eq('email', profesorEmail)
-        .maybeSingle();
+    const effectiveRol = perfil?.rol || userRol;
+    if (effectiveRol === 'profesor') {
+      if (user?.id) {
+        query = query.eq('profesor_id', user.id);
+      } else if (profesorEmail) {
+        const { data: profProfile } = await supabase
+          .from('perfiles_usuarios')
+          .select('id')
+          .eq('email', profesorEmail)
+          .maybeSingle();
 
-      if (profProfile) {
-        query = query.eq('profesor_id', profProfile.id);
+        if (profProfile) {
+          query = query.eq('profesor_id', profProfile.id);
+        }
       }
     }
 

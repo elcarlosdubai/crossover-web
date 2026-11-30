@@ -16,6 +16,7 @@ import {
 } from "@/app/actions/asistencia";
 import { getExpedienteCompletoEstudiante } from "@/app/actions/estudiantes";
 import { getTodayRD } from "@/lib/dateRD";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 interface ProfesorPortalProps {
   userEmail: string;
@@ -79,6 +80,12 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
   const [activePeriodo, setActivePeriodo] = useState(1);
   const [notasDraft, setNotasDraft] = useState<Record<string, Record<string, number>>>({});
   const [savingNotas, setSavingNotas] = useState(false);
+  const [soloPresentesNotas, setSoloPresentesNotas] = useState(false);
+
+  // Buscador y paginación en las listas del aula
+  const [searchStudent, setSearchStudent] = useState("");
+  const [studentPage, setStudentPage] = useState(1);
+  const PAGE_SIZE_AULA = 15;
 
   // Modal Expediente 360 Completo (Idéntico al Gestor de Estudiantes del sistema)
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
@@ -445,6 +452,24 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
     }));
   }, [cursoDetalle]);
 
+  const filteredStudents = useMemo(() => {
+    const q = searchStudent.toLowerCase().trim();
+    return estudiantes.filter((est) => {
+      if (mainTab === "notas" && soloPresentesNotas) {
+        const estado = asistenciaMap[est.id]?.estado;
+        if (estado !== "PRESENTE") return false;
+      }
+      if (!q) return true;
+      const fullName = `${est.nombres} ${est.apellidos} ${est.matricula || ""}`.toLowerCase();
+      return fullName.includes(q);
+    });
+  }, [estudiantes, searchStudent, mainTab, soloPresentesNotas, asistenciaMap]);
+
+  const paginatedStudents = useMemo(() => {
+    const start = (studentPage - 1) * PAGE_SIZE_AULA;
+    return filteredStudents.slice(start, start + PAGE_SIZE_AULA);
+  }, [filteredStudents, studentPage]);
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-12">
       {/* TOASTS */}
@@ -621,10 +646,15 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
         <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div>
             <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-              Gestión de Aula: <span className="text-[#990000]">{cursoDetalle?.nombre || "Cargando grupo..."}</span>
+              Gestión de Aula:{" "}
+              <span className="text-[#990000]">
+                {loadingCursos || loadingDetalle
+                  ? "Sincronizando..."
+                  : cursoDetalle?.nombre || (cursos.length === 0 ? "Sin cursos asignados" : "Selecciona un curso")}
+              </span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pasa lista rápida, revisa la sábana mensual de faltas o abre el expediente oficial 360 del estudiante.
+              Pasa lista rápida, registra calificaciones o abre el expediente oficial 360 del estudiante.
             </p>
           </div>
 
@@ -681,10 +711,54 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
 
         {/* CONTENIDO DE PESTAÑAS */}
         <div className="p-3.5 sm:p-6">
-          {loadingDetalle ? (
-            <div className="p-12 text-center text-xs text-slate-500">Cargando datos del aula...</div>
+          {loadingCursos || loadingDetalle ? (
+            <div className="space-y-3 py-4 animate-pulse">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="h-12 bg-slate-100 rounded-2xl w-full" />
+              ))}
+            </div>
+          ) : cursos.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-200">
+              Aún no tienes cursos asignados en este horario. Pide a Dirección que te asigne tu sección.
+            </div>
           ) : (
             <>
+              {mainTab !== "sabana" && (
+                <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="relative w-full sm:w-80">
+                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">
+                      search
+                    </span>
+                    <input
+                      type="text"
+                      value={searchStudent}
+                      onChange={(e) => {
+                        setStudentPage(1);
+                        setSearchStudent(e.target.value);
+                      }}
+                      placeholder="Buscar alumno o matrícula en el aula..."
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#990000]"
+                    />
+                  </div>
+
+                  {mainTab === "notas" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudentPage(1);
+                        setSoloPresentesNotas((prev) => !prev);
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer self-start sm:self-auto ${
+                        soloPresentesNotas
+                          ? "bg-emerald-600 text-white border-emerald-600"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      {soloPresentesNotas ? "✓ Solo presentes hoy" : "Filtrar: Solo presentes hoy"}
+                    </button>
+                  )}
+                </div>
+              )}
               {/* ================= PESTAÑA 1: PASE DE LISTA RÁPIDO ================= */}
               {mainTab === "asistencia" && (
                 <div className="space-y-4">
@@ -724,7 +798,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
 
                   {/* 1. Vista Móvil: Tarjetas Táctiles (< 640px) */}
                   <div className="block sm:hidden space-y-2.5">
-                    {estudiantes.map((est, idx) => {
+                    {paginatedStudents.map((est, idx) => {
                       const cur = asistenciaMap[est.id] || { estado: "PRESENTE", obs: "" };
                       const pct = getStudentAsistenciaPct(est.id);
                       const fullName = `${est.nombres} ${est.apellidos}`;
@@ -824,7 +898,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {estudiantes.map((est, idx) => {
+                          {paginatedStudents.map((est, idx) => {
                             const cur = asistenciaMap[est.id] || { estado: "PRESENTE", obs: "" };
                             const pct = getStudentAsistenciaPct(est.id);
                             const fullName = `${est.nombres} ${est.apellidos}`;
@@ -896,13 +970,29 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                                   />
                                 </td>
                                 <td className="py-3 px-4 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAbrirExpediente(est.id)}
-                                    className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition"
-                                  >
-                                    Expediente
-                                  </button>
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    {cur.estado === "PRESENTE" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSearchStudent(`${est.nombres} ${est.apellidos}`);
+                                          setStudentPage(1);
+                                          setMainTab("notas");
+                                        }}
+                                        className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition cursor-pointer"
+                                        title="Calificar a este estudiante"
+                                      >
+                                        Calificar
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAbrirExpediente(est.id)}
+                                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition cursor-pointer"
+                                    >
+                                      Expediente
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -911,6 +1001,14 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                       </table>
                     </div>
                   </div>
+
+                  <PaginationBar
+                    page={studentPage}
+                    pageSize={PAGE_SIZE_AULA}
+                    total={filteredStudents.length}
+                    onPageChange={setStudentPage}
+                    label="estudiantes"
+                  />
                 </div>
               )}
 
@@ -1185,7 +1283,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {estudiantes.map((est) => {
+                          {paginatedStudents.map((est) => {
                             const total = calcStudentTotal(est.id, activePeriodo);
                             const aprobado = total >= 70;
                             const draft = notasDraft[`${est.id}::${activePeriodo}`] || {};
@@ -1244,6 +1342,14 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                       </table>
                     </div>
                   </div>
+
+                  <PaginationBar
+                    page={studentPage}
+                    pageSize={PAGE_SIZE_AULA}
+                    total={filteredStudents.length}
+                    onPageChange={setStudentPage}
+                    label="estudiantes"
+                  />
                 </div>
               )}
 
@@ -1251,12 +1357,12 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
               {mainTab === "estudiantes" && (
                 <div className="space-y-3 sm:space-y-4">
                   <div className="bg-slate-50 p-3 sm:p-4 rounded-2xl border border-slate-200 text-xs text-slate-600 font-semibold">
-                    Mostrando los <strong>{estudiantes.length} estudiantes matriculados</strong> en este curso. Toca a cualquiera para abrir su Expediente 360 oficial.
+                    Mostrando <strong>{filteredStudents.length}</strong> de <strong>{estudiantes.length} estudiantes matriculados</strong> en este curso. Toca a cualquiera para abrir su Expediente 360 oficial.
                   </div>
 
                   <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
                     <div className="divide-y divide-slate-100">
-                      {estudiantes.map((est) => {
+                      {paginatedStudents.map((est) => {
                         const pct = getStudentAsistenciaPct(est.id);
                         const total = calcStudentTotal(est.id, activePeriodo);
                         const pctColor =
@@ -1324,6 +1430,14 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                       })}
                     </div>
                   </div>
+
+                  <PaginationBar
+                    page={studentPage}
+                    pageSize={PAGE_SIZE_AULA}
+                    total={filteredStudents.length}
+                    onPageChange={setStudentPage}
+                    label="estudiantes"
+                  />
                 </div>
               )}
             </>
