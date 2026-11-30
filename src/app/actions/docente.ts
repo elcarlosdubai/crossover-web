@@ -89,16 +89,29 @@ export async function getDetalleCursoDocente(cursoId: string, fecha?: string) {
 
     if (aErr) throw aErr;
 
-    // 4. Calificaciones registradas para los estudiantes de este curso
+    // 4. Calificaciones y resumen histórico de asistencias en paralelo
     const studentIds = (estudiantes || []).map(e => e.id);
     let calificaciones: any[] = [];
+    const asistenciaResumen: Record<string, { total: number; presentes: number; pct: number }> = {};
+
     if (studentIds.length > 0) {
-      const { data: califs, error: calErr } = await supabase
-        .from('calificaciones')
-        .select('*')
-        .in('estudiante_id', studentIds);
+      const [{ data: califs, error: calErr }, { data: histAsist }] = await Promise.all([
+        supabase.from('calificaciones').select('*').in('estudiante_id', studentIds),
+        supabase.from('asistencias').select('estudiante_id, estado').in('estudiante_id', studentIds),
+      ]);
       if (calErr) throw calErr;
       calificaciones = califs || [];
+
+      studentIds.forEach((id) => {
+        const rows = (histAsist || []).filter((a: any) => a.estudiante_id === id);
+        const total = rows.length;
+        const presentes = rows.filter((a: any) => a.estado === 'PRESENTE').length;
+        asistenciaResumen[id] = {
+          total,
+          presentes,
+          pct: total > 0 ? Math.round((presentes / total) * 100) : 100,
+        };
+      });
     }
 
     return {
@@ -106,7 +119,8 @@ export async function getDetalleCursoDocente(cursoId: string, fecha?: string) {
       fecha: targetDate,
       estudiantes: estudiantes || [],
       asistenciasHoy: asistenciasHoy || [],
-      calificaciones
+      calificaciones,
+      asistenciaResumen
     };
   } catch (err: any) {
     console.error("Error en getDetalleCursoDocente:", err);

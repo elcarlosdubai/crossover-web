@@ -314,6 +314,7 @@ export default function DashboardHome() {
         userEmail={userEmail}
         userName={userNombre}
         userRole={userRole}
+        initialCursos={teacherCursos}
       />
     );
   }

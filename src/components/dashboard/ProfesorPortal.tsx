@@ -22,6 +22,29 @@ interface ProfesorPortalProps {
   userEmail: string;
   userName: string;
   userRole: string;
+  initialCursos?: any[];
+}
+
+function getNearestValidClassDate(diasSemana?: number[], baseIso?: string): string {
+  const base = baseIso || getTodayRD();
+  if (!Array.isArray(diasSemana) || diasSemana.length === 0) return base;
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  for (let offset = 0; offset < 7; offset++) {
+    const check = new Date(dt.getTime() - offset * 86400000);
+    if (diasSemana.includes(check.getUTCDay())) {
+      return check.toISOString().slice(0, 10);
+    }
+  }
+  return base;
+}
+
+function isDateValidForCurso(fechaIso: string, diasSemana?: number[]): boolean {
+  if (!Array.isArray(diasSemana) || diasSemana.length === 0) return true;
+  const [y, m, d] = fechaIso.split("-").map(Number);
+  if (!y || !m || !d) return true;
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return diasSemana.includes(dt.getUTCDay());
 }
 
 type EstadoAsistencia = "PRESENTE" | "TARDANZA" | "AUSENTE" | "EXCUSADO";
@@ -40,13 +63,13 @@ function formatDias(diasSemana?: number[]) {
   return diasSemana.map((d) => DIAS_NOMBRE[d]?.slice(0, 3) || "").filter(Boolean).join(", ");
 }
 
-export default function ProfesorPortal({ userEmail, userName, userRole }: ProfesorPortalProps) {
+export default function ProfesorPortal({ userEmail, userName, userRole, initialCursos }: ProfesorPortalProps) {
   const todayDayNum = new Date().getDay();
   const todayIso = getTodayRD();
 
   // Cursos del profesor
-  const [cursos, setCursos] = useState<any[]>([]);
-  const [loadingCursos, setLoadingCursos] = useState(true);
+  const [cursos, setCursos] = useState<any[]>(initialCursos || []);
+  const [loadingCursos, setLoadingCursos] = useState(!(initialCursos && initialCursos.length > 0));
   const [activeCursoId, setActiveCursoId] = useState<string | null>(null);
 
   // Pestaña principal activa
@@ -55,6 +78,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
   // Detalle del curso activo
   const [cursoDetalle, setCursoDetalle] = useState<any>(null);
   const [estudiantes, setEstudiantes] = useState<any[]>([]);
+  const [asistenciaResumen, setAsistenciaResumen] = useState<Record<string, { total: number; presentes: number; pct: number }>>({});
   const [loadingDetalle, setLoadingDetalle] = useState(false);
 
   // Pase de lista
@@ -111,16 +135,21 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
 
   // Cargar lista de cursos asignados al docente
   const loadCursos = async () => {
-    setLoadingCursos(true);
-    const data = await getResumenCursosDocente(userEmail, userRole);
-    setCursos(data || []);
+    let data = initialCursos && initialCursos.length > 0 ? initialCursos : null;
+    if (!data) {
+      setLoadingCursos(true);
+      data = await getResumenCursosDocente(userEmail, userRole);
+      setCursos(data || []);
+    }
 
     if (data && data.length > 0) {
       // Priorizar el primer curso que toque hoy
       const hoyCurso = data.find((c: any) => Array.isArray(c.dias_semana) && c.dias_semana.includes(todayDayNum));
-      const targetId = hoyCurso?.id || data[0].id;
-      setActiveCursoId(targetId);
-      await loadCursoDetalleAndSabana(targetId, todayIso, sabanaAnio, sabanaMes);
+      const targetCurso = hoyCurso || data[0];
+      const targetFecha = getNearestValidClassDate(targetCurso.dias_semana, todayIso);
+      setActiveCursoId(targetCurso.id);
+      setListaFecha(targetFecha);
+      await loadCursoDetalleAndSabana(targetCurso.id, targetFecha, sabanaAnio, sabanaMes);
     }
     setLoadingCursos(false);
   };
@@ -142,6 +171,7 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
     if (detalleRes) {
       setCursoDetalle(detalleRes.curso);
       setEstudiantes(detalleRes.estudiantes || []);
+      setAsistenciaResumen((detalleRes as any).asistenciaResumen || {});
 
       const nextMap: Record<string, { estado: EstadoAsistencia; obs: string }> = {};
       (detalleRes.estudiantes || []).forEach((est: any) => {
@@ -177,7 +207,11 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
 
   const handleChangeCurso = async (newCursoId: string) => {
     setActiveCursoId(newCursoId);
-    await loadCursoDetalleAndSabana(newCursoId, listaFecha, sabanaAnio, sabanaMes);
+    const chosen = cursos.find((c: any) => c.id === newCursoId);
+    const targetFecha = getNearestValidClassDate(chosen?.dias_semana, todayIso);
+    setListaFecha(targetFecha);
+    setStudentPage(1);
+    await loadCursoDetalleAndSabana(newCursoId, targetFecha, sabanaAnio, sabanaMes);
   };
 
   const handleListaFechaChange = async (newDate: string) => {
@@ -283,8 +317,11 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
     showToast("Sábana descargada en CSV.", "success");
   };
 
-  // Cálculos de notas
+  // Cálculos de notas y asistencia histórica unificada con el Director
   const getStudentAsistenciaPct = (estId: string) => {
+    if (asistenciaResumen[estId]) {
+      return asistenciaResumen[estId].pct;
+    }
     const match = (sabanaData?.estudiantes || []).find((s: any) => s.id === estId);
     return match?.resumen?.porcentaje ?? 100;
   };
@@ -762,6 +799,21 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
               {/* ================= PESTAÑA 1: PASE DE LISTA RÁPIDO ================= */}
               {mainTab === "asistencia" && (
                 <div className="space-y-4">
+                  {!isDateValidForCurso(listaFecha, cursoDetalle?.dias_semana) && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-amber-900">
+                        Este curso se imparte los <strong>{formatDias(cursoDetalle?.dias_semana)}</strong>. La fecha seleccionada ({listaFecha}) está fuera de su horario regular.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleListaFechaChange(getNearestValidClassDate(cursoDetalle?.dias_semana, todayIso))}
+                        className="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] self-start sm:self-auto cursor-pointer transition"
+                      >
+                        Ir al último día de clase
+                      </button>
+                    </div>
+                  )}
+
                   {/* Barra de Acciones */}
                   <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
                     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -1364,7 +1416,8 @@ export default function ProfesorPortal({ userEmail, userName, userRole }: Profes
                     <div className="divide-y divide-slate-100">
                       {paginatedStudents.map((est) => {
                         const pct = getStudentAsistenciaPct(est.id);
-                        const total = calcStudentTotal(est.id, activePeriodo);
+                        const activeTotal = calcStudentTotal(est.id, activePeriodo);
+                        const total = activeTotal > 0 ? activeTotal : calcStudentTotal(est.id, 1);
                         const pctColor =
                           pct >= 80
                             ? "text-emerald-700 bg-emerald-50 border-emerald-200"
