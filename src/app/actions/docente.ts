@@ -135,28 +135,34 @@ export async function guardarAsistenciaDocente(
   registros: { estudiante_id: string; estado: 'PRESENTE' | 'AUSENTE' | 'TARDANZA' | 'EXCUSADO'; observaciones?: string }[]
 ) {
   try {
-    await requireRole(ROLES_DOCENTE);
+    const { user } = await requireRole(ROLES_DOCENTE);
     for (const r of registros) {
-      const { data: existing } = await supabase
+      const { data: existing, error: selErr } = await supabase
         .from('asistencias')
         .select('id')
         .eq('estudiante_id', r.estudiante_id)
         .eq('fecha', fecha)
         .maybeSingle();
 
+      if (selErr) throw new Error(selErr.message);
+
       const payload: Record<string, any> = {
         estado: r.estado,
-        atencion_recepcion: r.estado === 'AUSENTE' ? 'PENDIENTE' : 'NINGUNA',
-        observaciones: r.observaciones || null
+        observaciones: r.observaciones || null,
+        profesor_id: user?.id || null,
       };
+      if (r.estado === 'AUSENTE') {
+        payload.gestion_recepcion = 'PENDIENTE';
+      }
 
       if (existing) {
-        await supabase
+        const { error: upErr } = await supabase
           .from('asistencias')
           .update(payload)
           .eq('id', existing.id);
+        if (upErr) throw new Error(upErr.message);
       } else {
-        await supabase
+        const { error: insErr } = await supabase
           .from('asistencias')
           .insert({
             curso_id: cursoId,
@@ -164,6 +170,7 @@ export async function guardarAsistenciaDocente(
             fecha,
             ...payload
           });
+        if (insErr) throw new Error(insErr.message);
       }
     }
 
