@@ -60,7 +60,7 @@ export async function getDirectorDashboardMetrics() {
     // 4. Auditoría de Asistencia de Hoy (Pase de Lista)
     const { data: asistenciasHoy, error: aErr } = await supabase
       .from('asistencias')
-      .select('id, curso_id, estudiante_id, estado, atencion_recepcion')
+      .select('id, curso_id, estudiante_id, estado, gestion_recepcion')
       .eq('fecha', today);
 
     const totalTomadosHoy = (asistenciasHoy || []).length;
@@ -115,7 +115,7 @@ export async function getDirectorDashboardMetrics() {
     // Pulso de Recepción hoy
     const ausenciasListHoy = (asistenciasHoy || []).filter(a => a.estado === 'AUSENTE');
     const ausenciasPendientesRecepcion = ausenciasListHoy.filter(
-      a => !a.atencion_recepcion || a.atencion_recepcion === 'PENDIENTE'
+      a => !a.gestion_recepcion || a.gestion_recepcion === 'PENDIENTE'
     ).length;
     const ausenciasAtendidasRecepcion = ausenciasListHoy.length - ausenciasPendientesRecepcion;
 
@@ -136,7 +136,7 @@ export async function getDirectorDashboardMetrics() {
         .eq('estado', 'pendiente'),
       supabase
         .from('asistencias')
-        .select('estudiante_id, curso_id, fecha, atencion_recepcion')
+        .select('estudiante_id, curso_id, fecha, gestion_recepcion')
         .eq('estado', 'AUSENTE')
         .gte('fecha', hace30Dias)
     ]);
@@ -144,7 +144,7 @@ export async function getDirectorDashboardMetrics() {
     // Detectar alumnos activos con 2+ ausencias no justificadas en los últimos 30 días
     const faltasPorAlumno: Record<string, number> = {};
     for (const row of ausenciasRecientes30 || []) {
-      if (row.estudiante_id && row.atencion_recepcion !== 'JUSTIFICADA') {
+      if (row.estudiante_id && row.gestion_recepcion !== 'JUSTIFICADA') {
         faltasPorAlumno[row.estudiante_id] = (faltasPorAlumno[row.estudiante_id] || 0) + 1;
       }
     }

@@ -244,7 +244,7 @@ export async function seedEstudiantesDemoSiVacio() {
         curso_id: cursoId,
         fecha: today,
         estado: idx === 1 ? 'AUSENTE' : idx === 3 ? 'TARDANZA' : 'PRESENTE',
-        atencion_recepcion: idx === 1 ? 'PENDIENTE' : 'NINGUNA'
+        gestion_recepcion: 'PENDIENTE'
       }));
       await supabase.from('asistencias').insert(asistenciasDemo);
     }

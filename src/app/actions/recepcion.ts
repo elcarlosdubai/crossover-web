@@ -29,7 +29,11 @@ export async function getAusenciasTriage(fecha?: string) {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    return ausencias || [];
+    return (ausencias || []).map((a: any) => ({
+      ...a,
+      atencion_recepcion: a.gestion_recepcion || 'PENDIENTE',
+      observacion: a.nota_recepcion || a.observaciones || '',
+    }));
   } catch (err: any) {
     console.error("Error obteniendo ausencias triage:", err);
     return [];
@@ -39,9 +43,12 @@ export async function getAusenciasTriage(fecha?: string) {
 export async function actualizarEstadoAusencia(asistenciaId: string, nuevoEstado: 'PENDIENTE' | 'JUSTIFICADA' | 'WHATSAPP_ENVIADO' | 'LLAMADO_REALIZADO', observacion?: string) {
   try {
     await requireRole(ROLES_RECEPCION_Y_CAJA);
-    const updateData: any = { atencion_recepcion: nuevoEstado };
+    const updateData: any = {
+      gestion_recepcion: nuevoEstado,
+      fecha_gestion: new Date().toISOString(),
+    };
     if (observacion !== undefined) {
-      updateData.observacion = observacion;
+      updateData.nota_recepcion = observacion;
     }
 
     const { error } = await supabase
@@ -66,10 +73,10 @@ export async function getRecepcionDashboardMetrics() {
     const { fechaRD: hoy, startISO: inicioHoy, endISO: finHoy } = getDayRangeUTCRangeForRD();
 
     // 1. Ausencias de Hoy (hasta 1500 para sábados masivos)
-    const { data: ausenciasHoy } = await supabase
+    const { data: rawAusenciasHoy } = await supabase
       .from('asistencias')
       .select(`
-        id, estado, atencion_recepcion, observacion, observaciones, fecha, created_at,
+        id, estado, gestion_recepcion, nota_recepcion, observaciones, fecha, created_at,
         estudiante:estudiantes(id, matricula, nombres, apellidos, tutor_nombre, tutor_telefono),
         curso:cursos(id, nombre, tipo, hora_inicio, hora_fin)
       `)
@@ -78,9 +85,15 @@ export async function getRecepcionDashboardMetrics() {
       .order('created_at', { ascending: false })
       .limit(1500);
 
-    const totalAusencias = (ausenciasHoy || []).length;
-    const ausenciasPendientes = (ausenciasHoy || []).filter(
-      (a) => !a.atencion_recepcion || a.atencion_recepcion === 'PENDIENTE'
+    const ausenciasHoy = (rawAusenciasHoy || []).map((a: any) => ({
+      ...a,
+      atencion_recepcion: a.gestion_recepcion || 'PENDIENTE',
+      observacion: a.nota_recepcion || a.observaciones || '',
+    }));
+
+    const totalAusencias = ausenciasHoy.length;
+    const ausenciasPendientes = ausenciasHoy.filter(
+      (a) => !a.gestion_recepcion || a.gestion_recepcion === 'PENDIENTE'
     ).length;
 
     // 2. Preinscripciones (Leads)
@@ -223,8 +236,11 @@ export async function actualizarAusenciaMasiva(
   try {
     await requireRole(ROLES_RECEPCION_Y_CAJA);
     if (!ids || ids.length === 0) return { success: false, error: 'Sin registros seleccionados' };
-    const updateData: any = { atencion_recepcion: nuevoEstado };
-    if (observacion !== undefined) updateData.observacion = observacion;
+    const updateData: any = {
+      gestion_recepcion: nuevoEstado,
+      fecha_gestion: new Date().toISOString(),
+    };
+    if (observacion !== undefined) updateData.nota_recepcion = observacion;
 
     const { error } = await supabase
       .from('asistencias')
