@@ -140,6 +140,7 @@ export async function guardarAsistenciaDocente(
       const { data: existing, error: selErr } = await supabase
         .from('asistencias')
         .select('id')
+        .eq('curso_id', cursoId)
         .eq('estudiante_id', r.estudiante_id)
         .eq('fecha', fecha)
         .maybeSingle();
@@ -307,11 +308,11 @@ export async function guardarCalificacionesDocente(
   calificaciones: { estudiante_id: string; criterio_id: string; calificacion: number; periodo?: number }[]
 ) {
   try {
-    await requireRole(ROLES_DOCENTE);
+    const { user } = await requireRole(ROLES_DOCENTE);
     for (const item of calificaciones) {
       const periodoVal = item.periodo && item.periodo >= 1 ? item.periodo : 1;
       
-      const { data: existing } = await supabase
+      const { data: existing, error: selErr } = await supabase
         .from('calificaciones')
         .select('id')
         .eq('estudiante_id', item.estudiante_id)
@@ -319,24 +320,30 @@ export async function guardarCalificacionesDocente(
         .eq('periodo', periodoVal)
         .maybeSingle();
 
+      if (selErr) throw new Error(selErr.message);
+
       if (existing) {
-        await supabase
+        const { error: upErr } = await supabase
           .from('calificaciones')
           .update({ 
             nota: item.calificacion,
             periodo: periodoVal,
+            profesor_id: user?.id || null,
             updated_at: new Date().toISOString()
           })
           .eq('id', existing.id);
+        if (upErr) throw new Error(upErr.message);
       } else {
-        await supabase
+        const { error: insErr } = await supabase
           .from('calificaciones')
           .insert({
             estudiante_id: item.estudiante_id,
             criterio_id: item.criterio_id,
             periodo: periodoVal,
-            nota: item.calificacion
+            nota: item.calificacion,
+            profesor_id: user?.id || null
           });
+        if (insErr) throw new Error(insErr.message);
       }
     }
 

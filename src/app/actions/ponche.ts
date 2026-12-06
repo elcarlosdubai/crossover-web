@@ -227,6 +227,15 @@ export async function registrarPoncheAction({
     );
 
     if (openToday) {
+      // Protección anti-doble-ponche (evita cerrar salida por accidente al marcar entrada dos veces)
+      const entradaMins = timeToMinutes(openToday.hora_entrada);
+      if (entradaMins !== null && now.mins >= entradaMins && now.mins - entradaMins < 5) {
+        return {
+          success: false,
+          error: `${maestro.nombre}, ya registraste tu entrada a las ${openToday.hora_entrada}. Espera al menos 5 minutos antes de marcar salida.`,
+        };
+      }
+
       // MARCAR SALIDA
       const horas = calcDiffHours(openToday.hora_entrada, now.hora24);
       const updatedObs = observaciones?.trim()

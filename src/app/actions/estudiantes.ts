@@ -404,15 +404,27 @@ export async function getExpedienteCompletoEstudiante(estudianteId: string) {
       ? (calificaciones || []).filter((c: any) => c.periodo === periodoActivo)
       : (calificaciones || []);
 
-    // Observaciones docentes registradas desde el portal del profesor
+    // Observaciones docentes registradas desde el portal del profesor (guardadas en registro_comunicaciones)
     let observacionesDocentes: any[] = [];
     try {
       const { data: obs } = await supabase
-        .from('observaciones_docentes')
-        .select('*')
-        .eq('estudiante_id', estudianteId)
-        .order('created_at', { ascending: false });
-      observacionesDocentes = obs || [];
+        .from('registro_comunicaciones')
+        .select('id, contenido_preview, responsable, created_at')
+        .eq('tipo_evento', 'observacion_docente')
+        .eq('destinatario_contacto', estudianteId)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      observacionesDocentes = (obs || []).map((o: any) => ({
+        id: o.id,
+        created_at: o.created_at,
+        profesor_nombre: o.responsable || 'Docente',
+        autor: o.responsable || 'Docente',
+        responsable: o.responsable || 'Docente',
+        contenido_preview: o.contenido_preview || '',
+        observacion: o.contenido_preview || '',
+        contenido: o.contenido_preview || '',
+        texto: o.contenido_preview || '',
+      }));
     } catch (_) {}
 
     // Calcular estadísticas blindadas (Excusados no restan puntos)
