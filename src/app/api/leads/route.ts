@@ -8,15 +8,81 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+// Rate limit ligero en memoria por IP (máx 6 envíos cada 10 min por IP)
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX_REQUESTS = 6;
+const ipHits = new Map<string, number[]>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const prev = (ipHits.get(ip) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (prev.length >= RATE_MAX_REQUESTS) {
+    ipHits.set(ip, prev);
+    return true;
+  }
+  prev.push(now);
+  ipHits.set(ip, prev);
+  if (ipHits.size > 500) {
+    for (const [k, v] of ipHits.entries()) {
+      if (v.every((ts) => now - ts >= RATE_WINDOW_MS)) ipHits.delete(k);
+    }
+  }
+  return false;
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { nombre, apellidos, telefono, email, area, curso, horario, tipo } = body;
+    const {
+      nombre,
+      apellidos,
+      telefono,
+      email,
+      area,
+      curso,
+      horario,
+      tipo,
+      website_url_hp,
+      form_loaded_at,
+    } = body;
+
+    // 1. Honeypot: si un bot llenó el campo oculto, responder 200 silencioso sin guardar ni enviar mensajes
+    if (typeof website_url_hp === "string" && website_url_hp.trim().length > 0) {
+      return NextResponse.json({ success: true, ignored: true }, { status: 200 });
+    }
+
+    // 2. Tiempo mínimo de llenado (< 1.5s es envío automatizado; si no viene el timestamp, se permite)
+    if (form_loaded_at !== undefined && form_loaded_at !== null) {
+      const elapsed = Date.now() - Number(form_loaded_at);
+      if (!Number.isNaN(elapsed) && elapsed >= 0 && elapsed < 1500) {
+        return NextResponse.json({ success: true, ignored: true }, { status: 200 });
+      }
+    }
+
+    // 3. Rate limiting suave por IP
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "unknown";
+    if (ip !== "unknown" && isRateLimited(ip)) {
+      return NextResponse.json(
+        { error: "Demasiados intentos en poco tiempo. Espera unos minutos y vuelve a intentarlo." },
+        { status: 429 }
+      );
+    }
 
     // Validación básica de campos requeridos
     if (!nombre || !telefono || !curso) {
       return NextResponse.json(
         { error: "Nombre, teléfono y curso son requeridos." },
+        { status: 400 }
+      );
+    }
+
+    const phoneDigits = String(telefono).replace(/\D/g, "");
+    if (phoneDigits.length < 7) {
+      return NextResponse.json(
+        { error: "Por favor ingresa un número de teléfono válido." },
         { status: 400 }
       );
     }

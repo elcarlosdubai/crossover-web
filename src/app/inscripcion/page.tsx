@@ -20,6 +20,8 @@ export default function InscripcionPage() {
   const [horario, setHorario] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const [websiteHp, setWebsiteHp] = useState("");
+  const [formLoadedAt, setFormLoadedAt] = useState<number>(() => Date.now());
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -62,6 +64,7 @@ export default function InscripcionPage() {
   const handleShowForm = () => {
     setIsFormVisible(true);
     setErrorEnvio(null);
+    setFormLoadedAt(Date.now());
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -82,6 +85,8 @@ export default function InscripcionPage() {
         curso: activeCourse,
         horario: horario || "Horario regular por coordinar",
         tipo: "inscribirme",
+        website_url_hp: websiteHp,
+        form_loaded_at: formLoadedAt,
       };
 
       const res = await fetch("/api/leads", {
@@ -117,6 +122,22 @@ export default function InscripcionPage() {
   const renderLeadForm = (schedules: string[], courseName: string, areaName: string) => {
     return (
       <form onSubmit={handleSubmit} className="bg-white p-8 md:p-12 rounded-[2rem] border border-black/5 shadow-xl max-w-2xl mx-auto animate-fade-in-up">
+        {/* Campo honeypot anti-bots (invisible para humanos) */}
+        <div
+          aria-hidden="true"
+          style={{ position: "absolute", left: "-9999px", width: "1px", height: "1px", overflow: "hidden", opacity: 0, pointerEvents: "none" }}
+        >
+          <label htmlFor="inscripcion_hp_url">No llenar este campo</label>
+          <input
+            id="inscripcion_hp_url"
+            name="website_url_hp"
+            type="text"
+            tabIndex={-1}
+            autoComplete="new-password"
+            value={websiteHp}
+            onChange={(e) => setWebsiteHp(e.target.value)}
+          />
+        </div>
         <button type="button" onClick={() => setIsFormVisible(false)} className="text-on-background-muted hover:text-primary flex items-center gap-1 md:gap-2 text-xs md:text-sm font-bold uppercase tracking-wider mb-4 md:mb-8">
           <span className="material-symbols-outlined">arrow_back</span> Volver a Detalles
         </button>

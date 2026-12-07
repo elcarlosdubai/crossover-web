@@ -510,6 +510,8 @@ function MobileLinkHubContent() {
   const [email, setEmail] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [exito, setExito] = useState(false);
+  const [websiteHp, setWebsiteHp] = useState("");
+  const [formLoadedAt, setFormLoadedAt] = useState<number>(() => Date.now());
 
   // Auto-selección reactiva infalible por useSearchParams (Next.js Navigation)
   useEffect(() => {
@@ -603,7 +605,9 @@ function MobileLinkHubContent() {
         curso: selectedCourse?.name || "",
         horario: selectedSchedule || "",
         tipo: intentType,
-        fecha: new Date().toISOString()
+        fecha: new Date().toISOString(),
+        website_url_hp: websiteHp,
+        form_loaded_at: formLoadedAt,
       };
 
       try {
@@ -953,6 +957,22 @@ function MobileLinkHubContent() {
             <div>
               {!exito ? (
                 <form onSubmit={handleSubmit} className="space-y-3.5">
+                  {/* Campo honeypot anti-bots (invisible para humanos) */}
+                  <div
+                    aria-hidden="true"
+                    style={{ position: "absolute", left: "-9999px", width: "1px", height: "1px", overflow: "hidden", opacity: 0, pointerEvents: "none" }}
+                  >
+                    <label htmlFor="link_hp_url">No llenar este campo</label>
+                    <input
+                      id="link_hp_url"
+                      name="website_url_hp"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="new-password"
+                      value={websiteHp}
+                      onChange={(e) => setWebsiteHp(e.target.value)}
+                    />
+                  </div>
                   <div className="bg-[#990000]/10 border border-[#990000]/20 rounded-2xl p-3.5 mb-2">
                     <span className="text-[10px] font-black text-[#990000] uppercase tracking-wider block">
                       {selectedCat === "colegio"
