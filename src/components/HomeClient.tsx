@@ -131,52 +131,66 @@ export default function HomeClient({ initialSlides }: { initialSlides?: SlideDat
         ))}
 
         <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-12 w-full flex flex-col justify-center min-h-[60vh]">
-          {slides.map((slide, index) => (
-            <div 
-              key={index} 
-              className={`absolute top-1/2 -translate-y-1/2 left-6 md:left-12 max-w-5xl transition-all duration-1000 ease-in-out ${
-                currentSlide === index ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-10 pointer-events-none"
-              }`}
-            >
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-12 h-px bg-primary"></div>
-                <span className="text-primary font-body text-xs sm:text-sm font-bold uppercase tracking-[0.3em]">
-                  {slide.tag}
-                </span>
+          {slides.map((slide, index) => {
+            const isActive = currentSlide === index;
+            return (
+              <div
+                key={index}
+                aria-hidden={!isActive}
+                className={`absolute top-1/2 -translate-y-1/2 left-6 right-6 md:left-12 md:right-auto max-w-5xl transition-all duration-1000 ease-in-out ${
+                  isActive ? "opacity-100 translate-x-0 visible" : "opacity-0 -translate-x-10 pointer-events-none invisible"
+                }`}
+              >
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="w-12 h-px bg-primary"></div>
+                  <span className="text-primary font-body text-xs sm:text-sm font-bold uppercase tracking-[0.3em]">
+                    {slide.tag}
+                  </span>
+                </div>
+                <h1 className="font-display text-5xl sm:text-6xl md:text-8xl lg:text-[6rem] xl:text-[7rem] font-black leading-[1.1] leading-[0.9] tracking-tighter text-on-background mb-6 sm:mb-8 transition-transform duration-700">
+                  {slide.title}<br />
+                  <span className="text-primary">{slide.subtitle}</span>
+                </h1>
+                <p className="font-body text-lg sm:text-xl md:text-2xl text-on-background-muted max-w-2xl font-light leading-relaxed mb-8 sm:mb-12">
+                  {slide.description}
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 w-full sm:w-auto">
+                  {slide.btnText && (
+                    <Link
+                      href={slide.btnLink || "#"}
+                      tabIndex={isActive ? undefined : -1}
+                      className="bg-primary text-white px-8 sm:px-10 py-4 sm:py-5 min-h-[48px] inline-flex items-center justify-center rounded-full font-body text-xs sm:text-sm font-bold uppercase tracking-widest transition-all duration-300 hover:scale-105 shadow-[0_15px_30px_-10px_rgba(204,0,0,0.3)] hover:shadow-[0_20px_40px_-10px_rgba(204,0,0,0.4)] text-center"
+                    >
+                      {slide.btnText}
+                    </Link>
+                  )}
+                  {slide.btn2Text && (
+                    <Link
+                      href={slide.btn2Link || "#"}
+                      tabIndex={isActive ? undefined : -1}
+                      className="bg-surface text-on-background border border-black/15 px-8 sm:px-10 py-4 sm:py-5 min-h-[48px] inline-flex items-center justify-center rounded-full font-body text-xs sm:text-sm font-bold uppercase tracking-widest transition-all duration-300 hover:bg-black/5 text-center"
+                    >
+                      {slide.btn2Text}
+                    </Link>
+                  )}
+                </div>
               </div>
-              <h1 className="font-display text-5xl sm:text-6xl md:text-8xl lg:text-[6rem] xl:text-[7rem] font-black leading-[1.1] leading-[0.9] tracking-tighter text-on-background mb-6 sm:mb-8 transition-transform duration-700">
-                {slide.title}<br />
-                <span className="text-primary">{slide.subtitle}</span>
-              </h1>
-              <p className="font-body text-lg sm:text-xl md:text-2xl text-on-background-muted max-w-2xl font-light leading-relaxed mb-8 sm:mb-12">
-                {slide.description}
-              </p>
-              
-              <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 w-full sm:w-auto">
-                {slide.btnText && (
-                  <Link href={slide.btnLink || "#"} className="bg-primary text-white px-8 sm:px-10 py-4 sm:py-5 rounded-full font-body text-xs sm:text-sm font-bold uppercase tracking-widest transition-all duration-300 hover:scale-105 shadow-[0_15px_30px_-10px_rgba(204,0,0,0.3)] hover:shadow-[0_20px_40px_-10px_rgba(204,0,0,0.4)] text-center">
-                    {slide.btnText}
-                  </Link>
-                )}
-                {slide.btn2Text && (
-                  <Link href={slide.btn2Link || "#"} className="bg-surface text-on-background border border-black/5 px-8 sm:px-10 py-4 sm:py-5 rounded-full font-body text-xs sm:text-sm font-bold uppercase tracking-widest transition-all duration-300 hover:bg-black/5 text-center">
-                    {slide.btn2Text}
-                  </Link>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Slide Indicators */}
-        <div className="absolute bottom-12 left-6 md:left-12 flex gap-3 z-20">
+        <div className="absolute bottom-8 left-6 md:left-12 flex gap-1 z-20">
           {slides.map((_, index) => (
-            <button 
-              key={index} 
+            <button
+              key={index}
               onClick={() => setCurrentSlide(index)}
-              className={`h-2 rounded-full transition-all duration-500 ${currentSlide === index ? "w-12 bg-primary" : "w-4 bg-black/10 hover:bg-black/30"}`}
+              className="p-2 flex items-center justify-center cursor-pointer"
               aria-label={`Ir al slide ${index + 1}`}
-            ></button>
+            >
+              <span className={`block h-2 rounded-full transition-all duration-500 ${currentSlide === index ? "w-12 bg-primary" : "w-4 bg-black/20 hover:bg-black/40"}`} />
+            </button>
           ))}
         </div>
       </section>
@@ -300,7 +314,8 @@ export default function HomeClient({ initialSlides }: { initialSlides?: SlideDat
                 href={post.permalink || "#"} 
                 target="_blank"
                 rel="noopener noreferrer"
-                key={post.id} 
+                key={post.id}
+                aria-label={`Ver publicación ${index + 1} de Crossover en Instagram`}
                 className={`relative rounded-[2rem] overflow-hidden group bg-surface border border-black/5 shadow-sm ${
                   index === 0 
                     ? "col-span-2 row-span-2 aspect-[3/4] lg:aspect-auto" 
@@ -308,7 +323,7 @@ export default function HomeClient({ initialSlides }: { initialSlides?: SlideDat
                 }`}
               >
                 <div className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-110" style={{ backgroundImage: `url('${post.img}')` }}></div>
-                <div className="absolute inset-0 bg-primary/80 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-6 backdrop-blur-sm">
+                <div aria-hidden="true" className="absolute inset-0 bg-primary/80 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-6 backdrop-blur-sm">
                   <div className="flex items-center gap-2 text-white font-body font-bold">
                     <span className="material-symbols-outlined text-white">favorite</span> {post.likes}
                   </div>

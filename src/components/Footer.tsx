@@ -51,7 +51,7 @@ export default function Footer() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-10 sm:gap-16 lg:w-1/2 w-full">
             <div className="flex flex-col gap-4 sm:gap-6">
-              <h4 className="font-display text-xs sm:text-sm text-white font-bold tracking-[0.2em] uppercase">Sitemap</h4>
+              <h3 className="font-display text-xs sm:text-sm text-white font-bold tracking-[0.2em] uppercase">Sitemap</h3>
               <div className="grid grid-cols-2 gap-x-8 gap-y-4">
                 <Link className="font-body font-medium text-white/80 hover:text-white transition-colors text-sm sm:text-base" href="/">Home</Link>
                 <Link className="font-body font-medium text-white/80 hover:text-white transition-colors text-sm sm:text-base" href="/nosotros">Crossover</Link>
@@ -64,7 +64,7 @@ export default function Footer() {
               </div>
             </div>
             <div className="flex flex-col gap-1">
-              <h4 className="font-display text-xs sm:text-sm text-white font-bold tracking-[0.2em] uppercase mb-4">Contacto & Horario</h4>
+              <h3 className="font-display text-xs sm:text-sm text-white font-bold tracking-[0.2em] uppercase mb-4">Contacto & Horario</h3>
               <address className="font-body text-white/80 not-italic text-sm sm:text-base leading-relaxed">
                 Av. Las Palmas #58, Herrera<br/>
                 Santo Domingo Oeste, Rep. Dom.<br/>
