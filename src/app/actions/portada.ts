@@ -19,6 +19,7 @@ export async function createSlide(data: any) {
       etiquetas: ['SYSTEM_SLIDE']
     }]);
     if (error) return { success: false, error: error.message };
+    revalidatePath('/');
     revalidatePath('/admin/dashboard/portada');
     return { success: true };
   } catch (err: any) {
@@ -37,6 +38,7 @@ export async function updateSlide(id: number, data: any) {
       galeria_urls: [data.tag, data.btnText, data.btnLink, data.btn2Text, data.btn2Link]
     }).eq('id', id);
     if (error) return { success: false, error: error.message };
+    revalidatePath('/');
     revalidatePath('/admin/dashboard/portada');
     return { success: true };
   } catch (err: any) {
@@ -49,6 +51,7 @@ export async function deleteSlide(id: number) {
     await requireRole(['admin', 'editor']); // Proteger la ruta
     const { error } = await supabase.from('noticias').delete().eq('id', id);
     if (error) return { success: false, error: error.message };
+    revalidatePath('/');
     revalidatePath('/admin/dashboard/portada');
     return { success: true };
   } catch (err: any) {
