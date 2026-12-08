@@ -36,6 +36,7 @@ export const metadata: Metadata = {
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import WhatsAppButton from "../components/WhatsAppButton";
+import VercelAnalytics from "../components/VercelAnalytics";
 
 const organizationSchema = {
   "@context": "https://schema.org",
@@ -96,6 +97,7 @@ export default function RootLayout({
         </div>
         <Footer />
         <WhatsAppButton />
+        <VercelAnalytics />
       </body>
     </html>
   );
