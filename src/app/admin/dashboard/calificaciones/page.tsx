@@ -208,25 +208,30 @@ export default function CalificacionesDocentePage() {
   return (
     <div className="max-w-7xl mx-auto space-y-4">
       <div className="print:hidden space-y-4">
-      {/* Header Limpio y Minimalista */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between pb-2 gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-display font-black text-gray-900 tracking-tight">
-            {tab === "asistencia" ? "Pase de Lista Diario" : "Registro de Calificaciones"}
+      {/* Header Limpio y Uniforme */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            {tab === "asistencia" ? "Pase de Lista Diario" : "Sábana de Calificaciones"}
           </h1>
+          <p className="text-xs text-slate-500 mt-0.5 truncate">
+            {detalle?.curso?.nombre
+              ? `${detalle.curso.nombre}${detalle.curso.profesor?.nombre ? ` · Prof. ${detalle.curso.profesor.nombre}` : ""}`
+              : "Selecciona un curso para consultar o registrar evaluaciones."}
+          </p>
         </div>
 
-        {/* Selector de Curso + Botón Imprimir */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <label className="text-xs font-bold text-gray-500 uppercase tracking-wider shrink-0">Clase:</label>
+        {/* Selector de Curso + Botón Imprimir (misma altura h-9, sin partirse) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
           <select
+            aria-label="Seleccionar clase"
             value={selectedCursoId}
             onChange={e => setSelectedCursoId(e.target.value)}
-            className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold text-gray-800 shadow-sm focus:outline-none focus:border-primary"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 h-9 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-400 w-full sm:w-auto sm:max-w-[320px] truncate"
           >
             {cursos.map(c => (
               <option key={c.id} value={c.id}>
-                {c.nombre} ({c.tipo}) {c.profesor ? `- Prof: ${c.profesor.nombre}` : ''}
+                {c.nombre} ({c.tipo}){c.profesor ? ` · ${c.profesor.nombre}` : ""}
               </option>
             ))}
           </select>
@@ -234,9 +239,9 @@ export default function CalificacionesDocentePage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition"
+              className="px-3.5 h-9 rounded-xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition whitespace-nowrap shrink-0"
             >
-              <span className="material-symbols-outlined text-[17px]">print</span>
+              <span className="material-symbols-outlined text-[16px]">print</span>
               <span>Imprimir Sábana</span>
             </button>
           )}
@@ -325,14 +330,14 @@ export default function CalificacionesDocentePage() {
                     {/* Sello de Auditoría: ¿Ya se guardó la lista hoy? */}
                     <div className="flex items-center gap-2">
                       {listaYaGuardada ? (
-                        <span className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 text-xs font-black px-3 py-1 rounded-full border border-emerald-300">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                          ✅ Lista Guardada en Dirección
+                        <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full border border-emerald-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                          Lista guardada
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 text-xs font-black px-3 py-1 rounded-full border border-amber-300 animate-pulse">
-                          <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                          ⚠️ Pendiente de Confirmar
+                        <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-1 rounded-full border border-amber-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                          Pendiente de confirmar
                         </span>
                       )}
                     </div>
@@ -546,39 +551,41 @@ export default function CalificacionesDocentePage() {
               return `${e.nombres} ${e.apellidos}`.toLowerCase().includes(q) || (e.matricula && e.matricula.toLowerCase().includes(q));
             });
 
-            return (
-              <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden animate-fade-in-up">
-              
-              {/* Selector de Meses y Promedio Final */}
-              <div className="p-4 sm:p-5 border-b border-gray-200 bg-gray-50/70 flex flex-col gap-3">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <h3 className="font-black text-gray-900 text-base">
-                      {mesActivo === "resumen" 
-                        ? "🏆 Sábana General y Promedio de Aprobación" 
-                        : `Calificaciones Oficiales: Mes ${mesActivo}`}
-                    </h3>
-                    <p className="text-xs text-gray-500 font-medium mt-0.5">
-                      {mesActivo === "resumen"
-                        ? "Muestra las notas de los 3 meses y el promedio general definitivo."
-                        : `Criterios: ${detalle.curso.criterios?.map((c: any) => `${c.nombre} (${c.porcentaje}%)`).join(", ") || "Sin criterios"}`}
-                    </p>
-                  </div>
+            // Resumen rápido del aula calculado en cliente (0 consultas adicionales)
+            const notasGrupo = detalle.estudiantes
+              .map((est: any) =>
+                mesActivo === "resumen"
+                  ? calcularPromedioTotal(est.id, 3)
+                  : calcularNotaMes(est.id, typeof mesActivo === "number" ? mesActivo : 1)
+              )
+              .filter((n: number | null): n is number => n !== null);
 
-                  {/* Botones de Meses */}
-                  <div className="flex items-center gap-1.5 bg-white p-1 rounded-2xl border border-gray-200 shadow-sm self-start md:self-auto overflow-x-auto max-w-full">
+            const aprobadosGrupo = notasGrupo.filter((n: number) => n >= 70).length;
+            const riesgoGrupo = notasGrupo.filter((n: number) => n < 70).length;
+            const promedioGrupo =
+              notasGrupo.length > 0
+                ? Math.round((notasGrupo.reduce((a: number, b: number) => a + b, 0) / notasGrupo.length) * 10) / 10
+                : null;
+
+            return (
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+              
+              {/* Barra única: Meses a la izquierda + Buscador a la derecha (altura h-9) */}
+              <div className="px-5 py-4 border-b border-slate-100 space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  {/* Selector de Meses / Promedio Final */}
+                  <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl h-9 self-start overflow-x-auto max-w-full">
                     {[1, 2, 3].map(m => (
                       <button
                         key={m}
                         type="button"
                         onClick={() => setMesActivo(m)}
-                        className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 shrink-0 ${
+                        className={`px-3 h-7 rounded-lg font-bold text-xs transition cursor-pointer shrink-0 ${
                           mesActivo === m 
-                            ? "bg-gray-900 text-white shadow-sm" 
-                            : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                            ? "bg-white text-slate-900 shadow-2xs" 
+                            : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[14px]">calendar_month</span>
                         Mes {m}
                       </button>
                     ))}
@@ -586,38 +593,61 @@ export default function CalificacionesDocentePage() {
                     <button
                       type="button"
                       onClick={() => setMesActivo("resumen")}
-                      className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 shrink-0 ${
+                      className={`px-3 h-7 rounded-lg font-bold text-xs transition cursor-pointer shrink-0 ${
                         mesActivo === "resumen"
-                          ? "bg-amber-500 text-white shadow-sm"
-                          : "text-amber-800 hover:bg-amber-50"
+                          ? "bg-[#990000] text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[14px]">grade</span>
                       Promedio Final
                     </button>
                   </div>
-                </div>
 
-                {/* Barra de Búsqueda Rápida para Calificaciones */}
-                <div className="pt-2 border-t border-gray-200/50 flex items-center justify-between gap-3">
-                  <div className="relative w-full sm:w-72">
-                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-[18px]">search</span>
+                  {/* Buscador rápido a la misma altura h-9 */}
+                  <div className="relative w-full md:w-64 shrink-0">
+                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[16px]">search</span>
                     <input
                       type="text"
                       value={busquedaAlumnos}
                       onChange={e => setBusquedaAlumnos(e.target.value)}
-                      placeholder="Buscar alumno para calificar..."
-                      className="w-full bg-white border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-xs font-medium focus:outline-none focus:border-primary shadow-xs"
+                      placeholder="Buscar alumno o matrícula..."
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-7 h-9 text-xs font-medium text-slate-800 focus:outline-none focus:border-slate-400"
                     />
                     {busquedaAlumnos && (
-                      <button onClick={() => setBusquedaAlumnos("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                      <button
+                        type="button"
+                        onClick={() => setBusquedaAlumnos("")}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
                         <span className="material-symbols-outlined text-[14px]">close</span>
                       </button>
                     )}
                   </div>
-                  <span className="text-xs text-gray-500 font-bold hidden sm:inline-block">
-                    {detalle.estudiantes.length} alumnos en total
-                  </span>
+                </div>
+
+                {/* Franja discreta de criterios + resumen del grupo */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                  <p className="text-slate-500 font-medium">
+                    {mesActivo === "resumen"
+                      ? "Consolidado de los 3 meses y estado definitivo (mínimo 70 pts)."
+                      : `Criterios Mes ${mesActivo}: ${detalle.curso.criterios?.map((c: any) => `${c.nombre} (${c.porcentaje}%)`).join(" · ") || "Sin criterios"}`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
+                      {detalle.estudiantes.length} alumnos
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 font-bold text-[11px] font-mono">
+                      Prom: {promedioGrupo !== null ? promedioGrupo : "—"}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 font-bold text-[11px]">
+                      {aprobadosGrupo} aprobados
+                    </span>
+                    {riesgoGrupo > 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-[#990000] border border-red-200/70 font-bold text-[11px]">
+                        {riesgoGrupo} en riesgo
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -688,13 +718,16 @@ export default function CalificacionesDocentePage() {
 
                             <td className="py-3.5 px-4 text-center">
                               {promTotal !== null ? (
-                                <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-black uppercase ${
-                                  aprobado ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                  aprobado
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-red-50 text-[#990000] border-red-200"
                                 }`}>
-                                  {aprobado ? "✅ Aprobado" : "❌ Reprobado"}
+                                  <span className={`w-1.5 h-1.5 rounded-full ${aprobado ? "bg-emerald-500" : "bg-[#990000]"}`}></span>
+                                  {aprobado ? "Aprobado" : "Reprobado"}
                                 </span>
                               ) : (
-                                <span className="text-xs text-gray-400 font-bold">En curso</span>
+                                <span className="text-xs text-slate-400 font-semibold">En curso</span>
                               )}
                             </td>
                           </tr>
