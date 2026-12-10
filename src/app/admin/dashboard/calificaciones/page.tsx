@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { 
   getCursosDocente, 
@@ -36,6 +36,27 @@ export default function CalificacionesDocentePage() {
   const [mesActivo, setMesActivo] = useState<number | "resumen">(1);
 
   const [busquedaAlumnos, setBusquedaAlumnos] = useState<string>("");
+  const [cursoMenuOpen, setCursoMenuOpen] = useState<boolean>(false);
+  const [cursoSearch, setCursoSearch] = useState<string>("");
+  const cursoMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!cursoMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (cursoMenuRef.current && !cursoMenuRef.current.contains(e.target as Node)) {
+        setCursoMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCursoMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [cursoMenuOpen]);
 
   // Estados locales editables
   // Asistencia: { [estudianteId]: 'PRESENTE' | 'AUSENTE' | 'TARDANZA' }
@@ -221,20 +242,94 @@ export default function CalificacionesDocentePage() {
           </p>
         </div>
 
-        {/* Selector de Curso + Botón Imprimir (misma altura h-9, sin partirse) */}
+        {/* Selector de Curso con Buscador (Combobox) + Botón Imprimir (altura h-9) */}
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-          <select
-            aria-label="Seleccionar clase"
-            value={selectedCursoId}
-            onChange={e => setSelectedCursoId(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 h-9 text-xs font-bold text-slate-800 focus:outline-none focus:border-slate-400 w-full sm:w-auto sm:max-w-[320px] truncate"
-          >
-            {cursos.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.nombre} ({c.tipo}){c.profesor ? ` · ${c.profesor.nombre}` : ""}
-              </option>
-            ))}
-          </select>
+          <div ref={cursoMenuRef} className="relative w-full sm:w-[320px]">
+            <button
+              type="button"
+              onClick={() => {
+                setCursoMenuOpen((prev) => !prev);
+                setCursoSearch("");
+              }}
+              className="w-full h-9 px-3 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200 text-xs font-bold text-slate-800 flex items-center justify-between gap-2 cursor-pointer transition text-left"
+              title="Cambiar de curso"
+            >
+              <span className="truncate">
+                {cursos.find((c) => c.id === selectedCursoId)?.nombre || "Seleccionar curso..."}
+              </span>
+              <span className="material-symbols-outlined text-[18px] text-slate-400 shrink-0">
+                {cursoMenuOpen ? "expand_less" : "expand_more"}
+              </span>
+            </button>
+
+            {cursoMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-full sm:w-[400px] bg-white rounded-2xl border border-slate-200 shadow-xl z-40 overflow-hidden">
+                <div className="p-2.5 border-b border-slate-100 bg-slate-50/70">
+                  <div className="relative">
+                    <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[16px]">
+                      search
+                    </span>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={cursoSearch}
+                      onChange={(e) => setCursoSearch(e.target.value)}
+                      placeholder="Buscar curso, código o maestro..."
+                      className="w-full h-8 pl-8 pr-7 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-slate-400"
+                    />
+                    {cursoSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setCursoSearch("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">close</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                  {cursos
+                    .filter((c) => {
+                      const q = cursoSearch.toLowerCase().trim();
+                      if (!q) return true;
+                      return `${c.nombre} ${c.tipo || ""} ${c.profesor?.nombre || ""}`.toLowerCase().includes(q);
+                    })
+                    .map((c) => {
+                      const active = c.id === selectedCursoId;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCursoId(c.id);
+                            setCursoMenuOpen(false);
+                          }}
+                          className={`w-full px-3.5 py-2.5 text-left flex items-start justify-between gap-2 transition cursor-pointer ${
+                            active ? "bg-red-50/70" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className={`text-xs font-bold leading-snug truncate ${active ? "text-[#990000]" : "text-slate-900"}`}>
+                              {c.nombre}
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                              {c.tipo || "Instituto"}
+                              {c.profesor?.nombre ? ` · Prof. ${c.profesor.nombre}` : " · Sin profesor asignado"}
+                            </p>
+                          </div>
+                          {active && (
+                            <span className="material-symbols-outlined text-[16px] text-[#990000] shrink-0 mt-0.5">
+                              check
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+          </div>
           {tab === "calificaciones" && detalle && (
             <button
               type="button"
@@ -911,40 +1006,41 @@ export default function CalificacionesDocentePage() {
       )}
       </div>
 
-      {/* ================= REPORTE IMPRESO: SÁBANA DE CALIFICACIONES (HOJA CARTA VERTICAL) ================= */}
+      {/* ================= REPORTE IMPRESO: SÁBANA DE CALIFICACIONES (HOJA CARTA VERTICAL COMPACTA) ================= */}
       {detalle && (
         <div className="hidden print:block text-slate-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
-          <div className="border-b-2 border-[#990000] pb-3 mb-4 flex justify-between items-center gap-4">
-            <div className="flex items-center gap-3">
-              <img src="/rojo.png" alt="Crossover" className="h-10 w-auto object-contain" />
+          <style>{`@media print { @page { size: letter portrait; margin: 10mm; } }`}</style>
+          <div className="border-b-2 border-[#990000] pb-2 mb-2.5 flex justify-between items-center gap-4">
+            <div className="flex items-center gap-2.5">
+              <img src="/rojo.png" alt="Crossover" className="h-8 w-auto object-contain" />
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Centro Educativo Crossover</p>
-                <p className="text-xs font-black text-slate-900 mt-0.5">{detalle.curso?.nombre}</p>
-                <p className="text-[10px] text-slate-600">
+                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 leading-none">Centro Educativo Crossover</p>
+                <p className="text-[11px] font-black text-slate-900 mt-0.5 leading-tight">{detalle.curso?.nombre}</p>
+                <p className="text-[9px] text-slate-600 leading-tight">
                   Docente: <strong>{detalle.curso?.profesor?.nombre || "Sin asignar"}</strong> · Área: {detalle.curso?.tipo || "Instituto"}
                 </p>
               </div>
             </div>
             <div className="text-right shrink-0">
-              <h2 className="text-sm font-black uppercase text-[#990000]">Sábana de Calificaciones</h2>
-              <p className="text-xs font-bold text-slate-900">
+              <h2 className="text-xs font-black uppercase text-[#990000] leading-tight">Sábana de Calificaciones</h2>
+              <p className="text-[11px] font-bold text-slate-900 leading-tight">
                 {mesActivo === "resumen" ? "Trimestre Completo" : `Período: Mes ${mesActivo}`}
               </p>
-              <p className="text-[10px] text-slate-500">Emisión: {fecha} · Alumnos: {detalle.estudiantes.length}</p>
+              <p className="text-[9px] text-slate-500">Emisión: {fecha} · Alumnos: {detalle.estudiantes.length}</p>
             </div>
           </div>
 
           {mesActivo === "resumen" ? (
-            <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
+            <table className="w-full text-left border-collapse text-[9.5px] leading-tight border border-slate-400">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase text-slate-800">
-                  <th className="py-1.5 px-2 border-r border-slate-300 text-center w-8">#</th>
-                  <th className="py-1.5 px-2 border-r border-slate-300">Estudiante</th>
-                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Mes 1</th>
-                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Mes 2</th>
-                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Mes 3</th>
-                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Promedio</th>
-                  <th className="py-1.5 px-2 text-center">Estado</th>
+                <tr className="bg-slate-100 border-b border-slate-400 text-[8.5px] font-bold uppercase text-slate-800">
+                  <th className="py-1 px-1.5 border-r border-slate-300 text-center w-6">#</th>
+                  <th className="py-1 px-2 border-r border-slate-300">Estudiante</th>
+                  <th className="py-1 px-1.5 border-r border-slate-300 text-center w-14">Mes 1</th>
+                  <th className="py-1 px-1.5 border-r border-slate-300 text-center w-14">Mes 2</th>
+                  <th className="py-1 px-1.5 border-r border-slate-300 text-center w-14">Mes 3</th>
+                  <th className="py-1 px-1.5 border-r border-slate-300 text-center w-16">Promedio</th>
+                  <th className="py-1 px-2 text-center w-20">Estado</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300">
@@ -956,33 +1052,35 @@ export default function CalificacionesDocentePage() {
                   const estado = prom === null ? "En curso" : prom >= 70 ? "Aprobado" : "Reprobado";
                   return (
                     <tr key={est.id} className="break-inside-avoid">
-                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
-                      <td className="py-1.5 px-2 border-r border-slate-300 font-bold">
-                        {est.nombres} {est.apellidos}
-                        <span className="block text-[9px] font-normal text-slate-500">{est.matricula}</span>
+                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
+                      <td className="py-1 px-2 border-r border-slate-300">
+                        <span className="font-bold text-slate-900">{est.nombres} {est.apellidos}</span>
+                        {est.matricula && (
+                          <span className="text-[8px] font-mono text-slate-400 ml-1.5">{est.matricula}</span>
+                        )}
                       </td>
-                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{m1 !== null ? m1 : "—"}</td>
-                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{m2 !== null ? m2 : "—"}</td>
-                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{m3 !== null ? m3 : "—"}</td>
-                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono font-black">{prom !== null ? prom : "—"}</td>
-                      <td className="py-1.5 px-2 text-center font-bold">{estado}</td>
+                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono">{m1 !== null ? m1 : "—"}</td>
+                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono">{m2 !== null ? m2 : "—"}</td>
+                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono">{m3 !== null ? m3 : "—"}</td>
+                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono font-black">{prom !== null ? prom : "—"}</td>
+                      <td className="py-1 px-2 text-center font-bold">{estado}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           ) : (
-            <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
+            <table className="w-full text-left border-collapse text-[9.5px] leading-tight border border-slate-400">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase text-slate-800">
-                  <th className="py-1.5 px-2 border-r border-slate-300 text-center w-8">#</th>
-                  <th className="py-1.5 px-2 border-r border-slate-300">Estudiante</th>
+                <tr className="bg-slate-100 border-b border-slate-400 text-[8.5px] font-bold uppercase text-slate-800">
+                  <th className="py-1 px-1.5 border-r border-slate-300 text-center w-6">#</th>
+                  <th className="py-1 px-2 border-r border-slate-300">Estudiante</th>
                   {(detalle.curso?.criterios || []).map((c: any) => (
-                    <th key={c.id} className="py-1.5 px-1.5 border-r border-slate-300 text-center">
+                    <th key={c.id} className="py-1 px-1 border-r border-slate-300 text-center">
                       {c.nombre} ({c.porcentaje}%)
                     </th>
                   ))}
-                  <th className="py-1.5 px-2 text-center">Total Mes {mesActivo}</th>
+                  <th className="py-1 px-1.5 text-center w-16">Total M{mesActivo}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300">
@@ -990,21 +1088,23 @@ export default function CalificacionesDocentePage() {
                   const totalMes = calcularNotaMes(est.id, typeof mesActivo === "number" ? mesActivo : 1);
                   return (
                     <tr key={est.id} className="break-inside-avoid">
-                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
-                      <td className="py-1.5 px-2 border-r border-slate-300 font-bold">
-                        {est.nombres} {est.apellidos}
-                        <span className="block text-[9px] font-normal text-slate-500">{est.matricula}</span>
+                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
+                      <td className="py-1 px-2 border-r border-slate-300">
+                        <span className="font-bold text-slate-900">{est.nombres} {est.apellidos}</span>
+                        {est.matricula && (
+                          <span className="text-[8px] font-mono text-slate-400 ml-1.5">{est.matricula}</span>
+                        )}
                       </td>
                       {(detalle.curso?.criterios || []).map((c: any) => {
                         const keyMes = `${est.id}_${c.id}_mes${mesActivo}`;
                         const val = notasMap[keyMes] !== undefined ? notasMap[keyMes] : (mesActivo === 1 ? notasMap[`${est.id}_${c.id}`] : undefined);
                         return (
-                          <td key={c.id} className="py-1.5 px-1.5 border-r border-slate-300 text-center font-mono">
+                          <td key={c.id} className="py-1 px-1 border-r border-slate-300 text-center font-mono">
                             {val !== undefined && val !== null ? val : "—"}
                           </td>
                         );
                       })}
-                      <td className="py-1.5 px-2 text-center font-mono font-black">
+                      <td className="py-1 px-1.5 text-center font-mono font-black">
                         {totalMes !== null ? totalMes : "—"}
                       </td>
                     </tr>
@@ -1014,14 +1114,14 @@ export default function CalificacionesDocentePage() {
             </table>
           )}
 
-          <div className="grid grid-cols-2 gap-12 pt-14 text-center text-[11px]">
+          <div className="grid grid-cols-2 gap-12 pt-8 text-center text-[10px] break-inside-avoid">
             <div>
-              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Firma del Docente</div>
-              <p className="text-slate-500">{detalle.curso?.profesor?.nombre || "Docente titular"}</p>
+              <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Firma del Docente</div>
+              <p className="text-slate-500 text-[9px]">{detalle.curso?.profesor?.nombre || "Docente titular"}</p>
             </div>
             <div>
-              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Dirección Académica</div>
-              <p className="text-slate-500">Revisado / Autorizado</p>
+              <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Dirección Académica</div>
+              <p className="text-slate-500 text-[9px]">Revisado / Autorizado</p>
             </div>
           </div>
         </div>
