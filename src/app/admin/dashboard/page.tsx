@@ -386,84 +386,100 @@ export default function DashboardHome() {
         </div>
       ) : (
         <>
-          {/* 2. 4 TARJETAS MINIMALISTAS Y ALINEADAS */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Aulas Hoy</span>
-                <span className="material-symbols-outlined text-[18px]">meeting_room</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  {kpis.totalAulasHoy}
-                </span>
-                <span className="text-xs font-semibold text-emerald-700">
+          {/* 2. 4 TARJETAS KPI EJECUTIVAS Y BIEN ESPACIADAS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Aulas Hoy */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Aulas Hoy</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
                   {kpis.aulasConListaTomada} al día
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1 truncate">
-                {kpis.aulasPendientes === 0 ? "Todas las listas pasadas" : `${kpis.aulasPendientes} listas pendientes`}
-              </p>
+              <div>
+                <p className="text-3xl font-black text-slate-900 tracking-tight leading-none">
+                  {kpis.totalAulasHoy}
+                </p>
+                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-3">
+                  <div
+                    className="h-full bg-emerald-500 rounded-full transition-all"
+                    style={{
+                      width: `${kpis.totalAulasHoy > 0 ? Math.min(100, Math.round((kpis.aulasConListaTomada / kpis.totalAulasHoy) * 100)) : 0}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium mt-2">
+                  {kpis.aulasPendientes === 0 ? "Todas las listas pasadas" : `${kpis.aulasPendientes} listas pendientes`}
+                </p>
+              </div>
             </div>
 
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Asistencia</span>
-                <span className="material-symbols-outlined text-[18px]">groups</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className={`text-2xl sm:text-3xl font-black tracking-tight ${pctColor}`}>
-                  {pctAsist}%
-                </span>
-                <span className="text-xs font-semibold text-slate-600">
+            {/* Asistencia Hoy */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Asistencia</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 font-mono">
                   {kpis.presentesHoy} / {kpis.totalAlumnosHoy || kpis.totalEstudiantesActivos}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1 truncate">
-                Presentes de las clases de hoy
-              </p>
+              <div>
+                <p className={`text-3xl font-black tracking-tight leading-none ${pctColor}`}>
+                  {pctAsist}%
+                </p>
+                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-3">
+                  <div
+                    className={`h-full rounded-full transition-all ${pctAsist >= 80 ? "bg-emerald-500" : "bg-amber-500"}`}
+                    style={{ width: `${Math.min(100, Math.max(0, pctAsist))}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-500 font-medium mt-2">
+                  Presentes de las clases de hoy
+                </p>
+              </div>
             </div>
 
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Ausencias Hoy</span>
-                <span className="material-symbols-outlined text-[18px]">person_off</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-black text-[#990000] tracking-tight">
-                  {kpis.ausenciasHoy}
-                </span>
-                <span className="text-xs font-semibold text-emerald-700">
+            {/* Ausencias Hoy */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ausencias Hoy</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
                   {kpis.ausenciasAtendidasRecepcion || 0} atendidas
                 </span>
               </div>
-              <Link
-                href="/admin/dashboard/ausencias"
-                className="text-[11px] text-[#990000] font-semibold hover:underline mt-1 inline-block"
-              >
-                Ir a triage de ausencias →
-              </Link>
+              <div>
+                <p className="text-3xl font-black text-[#990000] tracking-tight leading-none">
+                  {kpis.ausenciasHoy}
+                </p>
+                <Link
+                  href="/admin/dashboard/ausencias"
+                  className="text-[11px] text-[#990000] font-bold hover:underline mt-3 inline-flex items-center gap-1"
+                >
+                  <span>Ir a triage de ausencias</span>
+                  <span>→</span>
+                </Link>
+              </div>
             </div>
 
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span className="text-[11px] font-bold uppercase tracking-wider">Cursos Activos</span>
-                <span className="material-symbols-outlined text-[18px]">auto_stories</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  {kpis.totalCursos}
-                </span>
-                <span className="text-xs font-semibold text-slate-600">
+            {/* Cursos Activos */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cursos Activos</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
                   {kpis.totalDocentes} docentes
                 </span>
               </div>
-              <Link
-                href="/admin/dashboard/inscripciones"
-                className="text-[11px] text-slate-600 font-semibold hover:text-[#990000] mt-1 inline-block"
-              >
-                Ver pre-inscripciones →
-              </Link>
+              <div>
+                <p className="text-3xl font-black text-slate-900 tracking-tight leading-none">
+                  {kpis.totalCursos}
+                </p>
+                <Link
+                  href="/admin/dashboard/inscripciones"
+                  className="text-[11px] text-slate-600 font-bold hover:text-[#990000] mt-3 inline-flex items-center gap-1"
+                >
+                  <span>Ver pre-inscripciones</span>
+                  <span>→</span>
+                </Link>
+              </div>
             </div>
           </div>
 

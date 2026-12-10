@@ -438,21 +438,23 @@ export default function AsistenciaDirectorPage() {
 
       {/* ================= DOCUMENTO IMPRIMIBLE DE ASISTENCIA (HOJA CARTA VERTICAL) ================= */}
       {reportePrint && (
-        <div className="hidden print:block text-slate-900">
-          <div className="border-b-2 border-slate-900 pb-3 mb-4 flex justify-between items-start">
-            <div>
-              <h1 className="text-lg font-black tracking-tight">CROSSOVER CENTRO EDUCATIVO</h1>
-              <p className="text-[10px] text-slate-600">Trasciende con los mejores</p>
-              <p className="text-xs font-black mt-2">{reportePrint.curso?.nombre}</p>
-              <p className="text-[11px] text-slate-700">
-                Docente: <strong>{reportePrint.curso?.profesor}</strong> · Área: {reportePrint.curso?.tipo}
-              </p>
+        <div className="hidden print:block text-slate-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+          <div className="border-b-2 border-[#990000] pb-3 mb-4 flex justify-between items-center gap-4">
+            <div className="flex items-center gap-3">
+              <img src="/rojo.png" alt="Crossover" className="h-10 w-auto object-contain" />
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Centro Educativo Crossover</p>
+                <p className="text-xs font-black text-slate-900 mt-0.5">{reportePrint.curso?.nombre}</p>
+                <p className="text-[10px] text-slate-600">
+                  Docente: <strong>{reportePrint.curso?.profesor}</strong> · Área: {reportePrint.curso?.tipo}
+                </p>
+              </div>
             </div>
-            <div className="text-right">
-              <h2 className="text-sm font-black uppercase">Reporte Oficial de Asistencia</h2>
-              <p className="text-xs font-bold">Período: {reportePrint.fechaInicio} al {reportePrint.fechaFin}</p>
-              <p className="text-[10px] text-slate-600">
-                Alumnos activos: {reportePrint.rows.length} · Clases registradas: {reportePrint.fechas.length}
+            <div className="text-right shrink-0">
+              <h2 className="text-sm font-black uppercase text-[#990000]">Reporte Oficial de Asistencia</h2>
+              <p className="text-xs font-bold text-slate-900">Período: {reportePrint.fechaInicio} al {reportePrint.fechaFin}</p>
+              <p className="text-[10px] text-slate-500">
+                Alumnos: {reportePrint.rows.length} · Clases: {reportePrint.fechas.length}
               </p>
             </div>
           </div>

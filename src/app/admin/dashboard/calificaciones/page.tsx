@@ -880,23 +880,24 @@ export default function CalificacionesDocentePage() {
 
       {/* ================= REPORTE IMPRESO: SÁBANA DE CALIFICACIONES (HOJA CARTA VERTICAL) ================= */}
       {detalle && (
-        <div className="hidden print:block text-slate-900">
-          <div className="border-b-2 border-slate-900 pb-3 mb-4 flex justify-between items-start">
-            <div>
-              <h1 className="text-lg font-black tracking-tight">CROSSOVER CENTRO EDUCATIVO</h1>
-              <p className="text-[10px] text-slate-600">Trasciende con los mejores</p>
-              <p className="text-xs font-black mt-2">{detalle.curso?.nombre}</p>
-              <p className="text-[11px] text-slate-700">
-                Docente: <strong>{detalle.curso?.profesor?.nombre || "Sin asignar"}</strong> · Área: {detalle.curso?.tipo || "Instituto"}
-              </p>
+        <div className="hidden print:block text-slate-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+          <div className="border-b-2 border-[#990000] pb-3 mb-4 flex justify-between items-center gap-4">
+            <div className="flex items-center gap-3">
+              <img src="/rojo.png" alt="Crossover" className="h-10 w-auto object-contain" />
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Centro Educativo Crossover</p>
+                <p className="text-xs font-black text-slate-900 mt-0.5">{detalle.curso?.nombre}</p>
+                <p className="text-[10px] text-slate-600">
+                  Docente: <strong>{detalle.curso?.profesor?.nombre || "Sin asignar"}</strong> · Área: {detalle.curso?.tipo || "Instituto"}
+                </p>
+              </div>
             </div>
-            <div className="text-right">
-              <h2 className="text-sm font-black uppercase">Sábana de Calificaciones</h2>
-              <p className="text-xs font-bold">
-                {mesActivo === "resumen" ? "Trimestre Completo (Resumen)" : `Período: Mes ${mesActivo}`}
+            <div className="text-right shrink-0">
+              <h2 className="text-sm font-black uppercase text-[#990000]">Sábana de Calificaciones</h2>
+              <p className="text-xs font-bold text-slate-900">
+                {mesActivo === "resumen" ? "Trimestre Completo" : `Período: Mes ${mesActivo}`}
               </p>
-              <p className="text-[10px] text-slate-600">Fecha emisión: {fecha}</p>
-              <p className="text-[10px] text-slate-600">Total alumnos: {detalle.estudiantes.length}</p>
+              <p className="text-[10px] text-slate-500">Emisión: {fecha} · Alumnos: {detalle.estudiantes.length}</p>
             </div>
           </div>
 

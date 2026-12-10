@@ -110,6 +110,7 @@ export default function PoncheClient({
   // Edición inline de Código / Tarifa
   const [editingCfg, setEditingCfg] = useState<Record<string, { codigo: string; pin: string; tarifa: string }>>({});
   const [savingCfgId, setSavingCfgId] = useState<string | null>(null);
+  const [busquedaConfig, setBusquedaConfig] = useState("");
 
   // Popup privado de PIN (tapa toda la pantalla para proteger tarifas/PINs de otros)
   const [privatePinModal, setPrivatePinModal] = useState<{ id: string; nombre: string; codigo: string } | null>(null);
@@ -741,61 +742,29 @@ export default function PoncheClient({
             </div>
           </div>
 
-          {/* Selector rápido de Perfil / Hoja por Maestro */}
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold uppercase text-slate-400 mr-1">Hoja de Maestro:</span>
-            <button
-              type="button"
-              onClick={() => { setPage(1); setProfesorFilter("todos"); }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
-                profesorFilter === "todos"
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
-              Todos
-            </button>
-            {maestros.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => { setPage(1); setProfesorFilter(m.id); }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  profesorFilter === m.id
-                    ? "bg-[#990000] text-white shadow-xs"
-                    : "bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {m.nombre}
-              </button>
-            ))}
-          </div>
-
-          {/* 6 Tarjetas Resumen */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Registros</span>
-              <p className="text-2xl font-black text-slate-900 mt-1">{kpis.total}</p>
+          {/* 4 Tarjetas Resumen limpias */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Horas</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{kpis.total} reg.</span>
+              </div>
+              <p className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{formatHoursHM(kpis.totalHoras)}</p>
             </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
-              <span className="text-[10px] font-bold text-emerald-600 uppercase">A Tiempo</span>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{kpis.aTiempo}</p>
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-2">
+              <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">A Tiempo</span>
+              <p className="text-2xl sm:text-3xl font-black text-emerald-700 tracking-tight">{kpis.aTiempo}</p>
             </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
-              <span className="text-[10px] font-bold text-amber-600 uppercase">Tarde</span>
-              <p className="text-2xl font-black text-amber-700 mt-1">{kpis.tarde}</p>
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-2">
+              <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Tardanzas</span>
+              <p className="text-2xl sm:text-3xl font-black text-amber-700 tracking-tight">{kpis.tarde}</p>
             </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
-              <span className="text-[10px] font-bold text-rose-600 uppercase">Ausente</span>
-              <p className="text-2xl font-black text-[#990000] mt-1">{kpis.ausente}</p>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
-              <span className="text-[10px] font-bold text-slate-500 uppercase">Sin Salida</span>
-              <p className="text-2xl font-black text-slate-700 mt-1">{kpis.sinSalida}</p>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-slate-200/90 text-center">
-              <span className="text-[10px] font-bold text-blue-600 uppercase">Total Horas</span>
-              <p className="text-xl font-black text-slate-900 mt-1">{formatHoursHM(kpis.totalHoras)}</p>
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-[#990000] uppercase tracking-wider">Ausentes</span>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">{kpis.sinSalida} sin salida</span>
+              </div>
+              <p className="text-2xl sm:text-3xl font-black text-[#990000] tracking-tight">{kpis.ausente}</p>
             </div>
           </div>
 
@@ -978,8 +947,20 @@ export default function PoncheClient({
                     </tr>
                   ) : (
                     resumenPorMaestro.map((row) => (
-                      <tr key={row.id}>
-                        <td className="py-3 px-5 font-bold text-slate-900">{row.nombre}</td>
+                      <tr
+                        key={row.id}
+                        onClick={() => {
+                          setPage(1);
+                          setProfesorFilter(profesorFilter === row.id ? "todos" : row.id);
+                        }}
+                        className={`cursor-pointer transition ${
+                          profesorFilter === row.id ? "bg-red-50/60" : "hover:bg-slate-50"
+                        }`}
+                        title="Haz clic para ver solo la hoja de este maestro"
+                      >
+                        <td className="py-3 px-5 font-bold text-slate-900">
+                          <span className="hover:text-[#990000] hover:underline">{row.nombre}</span>
+                        </td>
                         <td className="py-3 px-4 text-center">{row.dias}</td>
                         <td className="py-3 px-4 text-center font-bold">{formatHoursHM(row.horas)}</td>
                         <td className="py-3 px-4 text-center">{formatHoursHM(row.extra)}</td>
@@ -1000,8 +981,8 @@ export default function PoncheClient({
           {/* FIN VISTA DE PANTALLA */}
           </div>
 
-          {/* VISTA IMPRIMIBLE: 1 HOJA INDIVIDUAL POR MAESTRO (Formato oficial de Wilson) */}
-          <div className="hidden print:block">
+          {/* VISTA IMPRIMIBLE: 1 HOJA CARTA VERTICAL POR MAESTRO */}
+          <div className="hidden print:block text-slate-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
             {reportesPorMaestro.length === 0 ? (
               <div className="p-8 text-center text-slate-500 text-sm">
                 No hay registros de ponche en el rango seleccionado para imprimir.
@@ -1010,85 +991,71 @@ export default function PoncheClient({
               reportesPorMaestro.map((rep, idx) => (
                 <section
                   key={rep.profesorId}
-                  className={`space-y-4 ${idx < reportesPorMaestro.length - 1 ? "print:break-after-page" : ""}`}
+                  style={idx < reportesPorMaestro.length - 1 ? { breakAfter: "page", pageBreakAfter: "always" } : undefined}
+                  className="space-y-3"
                 >
-                  {/* Cabecera oficial por maestro */}
-                  <div className="border-b-2 border-slate-900 pb-3 flex justify-between items-start">
-                    <div>
-                      <h1 className="text-xl font-black text-slate-900">CROSSOVER CENTRO EDUCATIVO</h1>
-                      <p className="text-[11px] text-slate-600">Trasciende con los mejores</p>
-                      <p className="text-sm font-black text-slate-900 mt-2">
-                        Docente: <span className="underline">{rep.profesorNombre}</span>
-                      </p>
+                  {/* Cabecera oficial Crossover */}
+                  <div className="border-b-2 border-[#990000] pb-2.5 flex justify-between items-center gap-4">
+                    <div className="flex items-center gap-3">
+                      <img src="/rojo.png" alt="Crossover" className="h-9 w-auto object-contain" />
+                      <div>
+                        <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                          Centro Educativo Crossover
+                        </p>
+                        <p className="text-sm font-black text-slate-900 mt-0.5">
+                          Docente: {rep.profesorNombre}
+                        </p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <h2 className="text-base font-black uppercase">Control de horas trabajadas</h2>
-                      <p className="text-xs font-bold">Mes: {nombreMesHeader}</p>
-                      <p className="text-[11px] text-slate-600">Período: {fechaInicio} al {fechaFin}</p>
-                    </div>
-                  </div>
-
-                  {/* Resumen individual del maestro */}
-                  <div className="grid grid-cols-7 gap-2 text-center">
-                    <div className="border border-slate-300 rounded-lg p-2">
-                      <p className="text-[9px] font-bold uppercase text-slate-500">Registros</p>
-                      <p className="text-sm font-black text-slate-900">{rep.kpis.total}</p>
-                    </div>
-                    <div className="border border-slate-300 rounded-lg p-2">
-                      <p className="text-[9px] font-bold uppercase text-emerald-700">A Tiempo</p>
-                      <p className="text-sm font-black text-emerald-700">{rep.kpis.aTiempo}</p>
-                    </div>
-                    <div className="border border-slate-300 rounded-lg p-2">
-                      <p className="text-[9px] font-bold uppercase text-amber-700">Tarde</p>
-                      <p className="text-sm font-black text-amber-700">{rep.kpis.tarde}</p>
-                    </div>
-                    <div className="border border-slate-300 rounded-lg p-2">
-                      <p className="text-[9px] font-bold uppercase text-[#990000]">Ausente</p>
-                      <p className="text-sm font-black text-[#990000]">{rep.kpis.ausente}</p>
-                    </div>
-                    <div className="border border-slate-300 rounded-lg p-2">
-                      <p className="text-[9px] font-bold uppercase text-slate-500">Sin Salida</p>
-                      <p className="text-sm font-black text-slate-700">{rep.kpis.sinSalida}</p>
-                    </div>
-                    <div className="border border-slate-300 rounded-lg p-2">
-                      <p className="text-[9px] font-bold uppercase text-indigo-700">Sustituto</p>
-                      <p className="text-sm font-black text-indigo-700">{rep.kpis.sustituto}</p>
-                    </div>
-                    <div className="border border-slate-300 rounded-lg p-2 bg-slate-50">
-                      <p className="text-[9px] font-bold uppercase text-blue-700">Total Horas</p>
-                      <p className="text-sm font-black text-slate-900">{formatHoursHM(rep.kpis.totalHoras)}</p>
+                    <div className="text-right shrink-0">
+                      <h2 className="text-sm font-black uppercase text-[#990000]">Control de Horas Trabajadas</h2>
+                      <p className="text-xs font-bold text-slate-900">Mes: {nombreMesHeader}</p>
+                      <p className="text-[10px] text-slate-500">Período: {fechaInicio} al {fechaFin}</p>
                     </div>
                   </div>
 
-                  {/* Tabla de marcaciones del maestro */}
-                  <table className="w-full text-left border-collapse text-[11px] border border-slate-300">
+                  {/* Barra resumen ejecutiva (compacta, sin 7 cajitas amontonadas) */}
+                  <div className="flex flex-wrap justify-between items-center gap-2 border border-slate-300 bg-slate-50 rounded-md px-3 py-1.5 text-[10px]">
+                    <span><strong>Registros:</strong> {rep.kpis.total}</span>
+                    <span><strong>A tiempo:</strong> {rep.kpis.aTiempo}</span>
+                    <span><strong>Tarde:</strong> {rep.kpis.tarde}</span>
+                    <span><strong>Ausente:</strong> {rep.kpis.ausente}</span>
+                    <span><strong>Sin salida:</strong> {rep.kpis.sinSalida}</span>
+                    <span><strong>Sustituto:</strong> {rep.kpis.sustituto}</span>
+                    <span className="font-black text-slate-900">
+                      <strong>Total Horas:</strong> {formatHoursHM(rep.kpis.totalHoras)}
+                    </span>
+                  </div>
+
+                  {/* Tabla compacta de marcaciones del maestro */}
+                  <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
                     <thead>
-                      <tr className="bg-slate-100 border-b border-slate-300 text-[10px] font-bold uppercase text-slate-700">
-                        <th className="py-2 px-2.5 border-r border-slate-200">Fecha</th>
-                        <th className="py-2 px-2.5 border-r border-slate-200">Nivel / Materia</th>
-                        <th className="py-2 px-2 text-center border-r border-slate-200">Entrada</th>
-                        <th className="py-2 px-2 text-center border-r border-slate-200">Salida</th>
-                        <th className="py-2 px-2 text-center border-r border-slate-200">Horas</th>
-                        <th className="py-2 px-2 text-center border-r border-slate-200">Estado</th>
-                        <th className="py-2 px-2.5">Tipo / Observaciones</th>
+                      <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase text-slate-800">
+                        <th className="py-1.5 px-2 border-r border-slate-300">Fecha</th>
+                        <th className="py-1.5 px-2 border-r border-slate-300">Nivel / Materia</th>
+                        <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Entrada</th>
+                        <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Salida</th>
+                        <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Horas</th>
+                        <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Estado</th>
+                        <th className="py-1.5 px-2">Observación (Director)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {rep.registros.map((r) => (
-                        <tr key={r.id}>
-                          <td className="py-1.5 px-2.5 font-mono font-bold border-r border-slate-200 whitespace-nowrap">{r.fecha}</td>
-                          <td className="py-1.5 px-2.5 border-r border-slate-200">{r.nivel_materia || "Instituto"}</td>
-                          <td className="py-1.5 px-2 text-center font-mono border-r border-slate-200">{r.hora_entrada || "—"}</td>
-                          <td className="py-1.5 px-2 text-center font-mono border-r border-slate-200">{r.hora_salida || "—"}</td>
-                          <td className="py-1.5 px-2 text-center font-bold border-r border-slate-200">
+                    <tbody className="divide-y divide-slate-300">
+                      {rep.registros.map((r, rIdx) => (
+                        <tr key={r.id} className={`break-inside-avoid ${rIdx % 2 === 1 ? "bg-slate-50/60" : ""}`}>
+                          <td className="py-1 px-2 font-mono font-bold border-r border-slate-300 whitespace-nowrap">{r.fecha}</td>
+                          <td className="py-1 px-2 border-r border-slate-300">{r.nivel_materia || "Instituto"}</td>
+                          <td className="py-1 px-1.5 text-center font-mono border-r border-slate-300">{r.hora_entrada || "—"}</td>
+                          <td className="py-1 px-1.5 text-center font-mono border-r border-slate-300">{r.hora_salida || "—"}</td>
+                          <td className="py-1 px-1.5 text-center font-bold border-r border-slate-300">
                             {r.horas_trabajadas > 0 ? formatHoursHM(r.horas_trabajadas) : "—"}
                           </td>
-                          <td className="py-1.5 px-2 text-center font-bold border-r border-slate-200 whitespace-nowrap">
+                          <td className="py-1 px-1.5 text-center font-bold border-r border-slate-300 whitespace-nowrap">
                             {r.estado === "A_TIEMPO" ? "A tiempo" :
                              r.estado === "TARDE" ? `Tarde ${r.minutos_tarde}m` :
                              r.estado === "AUSENTE" ? "Ausente" : "Sin salida"}
                           </td>
-                          <td className="py-1.5 px-2.5">
+                          <td className="py-1 px-2">
                             {r.tipo !== "CLASE" ? `[${r.tipo}] ` : ""}{r.observaciones || "—"}
                           </td>
                         </tr>
@@ -1096,35 +1063,36 @@ export default function PoncheClient({
                     </tbody>
                   </table>
 
-                  {/* Totales de nómina del maestro */}
-                  <div className="flex justify-between items-center border border-slate-300 rounded-lg px-4 py-2.5 text-xs bg-slate-50">
-                    <div>
-                      <span className="font-bold text-slate-600">Horas Extra / Workshop:</span>{" "}
-                      <span className="font-black text-slate-900">{formatHoursHM(rep.kpis.horasExtra)}</span>
+                  {/* Totales de nómina + Firmas en bloque indivisible */}
+                  <div className="break-inside-avoid space-y-8 pt-1">
+                    <div className="flex justify-between items-center border border-slate-400 rounded-md px-3.5 py-2 text-[11px] bg-slate-50">
+                      <div>
+                        <span className="font-bold text-slate-600">Extra / Workshop:</span>{" "}
+                        <span className="font-black text-slate-900">{formatHoursHM(rep.kpis.horasExtra)}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-600">Tarifa/h:</span>{" "}
+                        <span className="font-mono font-bold text-slate-900">
+                          {rep.tarifa > 0 ? `RD$ ${rep.tarifa.toLocaleString()}` : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-600">Total a Pagar:</span>{" "}
+                        <span className="font-black text-[#990000]">
+                          {rep.kpis.importe > 0 ? `RD$ ${rep.kpis.importe.toLocaleString()}` : "—"}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <span className="font-bold text-slate-600">Tarifa/h:</span>{" "}
-                      <span className="font-mono font-bold text-slate-900">
-                        {rep.tarifa > 0 ? `RD$ ${rep.tarifa.toLocaleString()}` : "—"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="font-bold text-slate-600">Total a Pagar:</span>{" "}
-                      <span className="font-black text-slate-900">
-                        {rep.kpis.importe > 0 ? `RD$ ${rep.kpis.importe.toLocaleString()}` : "—"}
-                      </span>
-                    </div>
-                  </div>
 
-                  {/* Firmas individuales */}
-                  <div className="grid grid-cols-2 gap-12 pt-14 text-center text-xs">
-                    <div>
-                      <div className="border-t border-slate-800 pt-2 font-bold uppercase">Elaborado por</div>
-                      <p className="text-slate-500">Nombre y firma</p>
-                    </div>
-                    <div>
-                      <div className="border-t border-slate-800 pt-2 font-bold uppercase">Revisado / Autorizado</div>
-                      <p className="text-slate-500">Dirección o administración</p>
+                    <div className="grid grid-cols-2 gap-12 pt-4 text-center text-[11px]">
+                      <div>
+                        <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Elaborado por</div>
+                        <p className="text-slate-500 text-[10px]">Nombre y firma</p>
+                      </div>
+                      <div>
+                        <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Revisado / Autorizado</div>
+                        <p className="text-slate-500 text-[10px]">Dirección o administración</p>
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -1240,26 +1208,41 @@ export default function PoncheClient({
       {/* ================= TAB 3: CONFIGURACIÓN PINS & TARIFAS ================= */}
       {tab === "config" && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100">
-            <h2 className="text-sm font-extrabold text-slate-900">Códigos, PINs Privados, QR y Tarifas por Hora</h2>
-            <p className="text-xs text-slate-500">
-              Los PINs están ocultos por privacidad. Puedes enviarle al maestro un enlace por correo/WhatsApp para que cree su PIN y descargue su QR, o usar <strong>Definir PIN</strong> en modo pantalla privada.
-            </p>
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900">Códigos, PINs Privados y Tarifas</h2>
+              <p className="text-xs text-slate-500">
+                PINs ocultos por privacidad. Envía el enlace al docente o usa <strong>PIN</strong> en modo pantalla privada.
+              </p>
+            </div>
+            <input
+              type="text"
+              value={busquedaConfig}
+              onChange={(e) => setBusquedaConfig(e.target.value)}
+              placeholder="Buscar maestro..."
+              className="w-full sm:w-64 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#990000] focus:outline-none text-xs font-medium text-slate-800"
+            />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-400">
                   <th className="py-3 px-5">Maestro</th>
-                  <th className="py-3 px-4">Código Ponche</th>
-                  <th className="py-3 px-4">PIN Privado</th>
-                  <th className="py-3 px-4">Tarifa por Hora (RD$)</th>
-                  <th className="py-3 px-4">Invitación / QR</th>
+                  <th className="py-3 px-4">Código</th>
+                  <th className="py-3 px-4">PIN</th>
+                  <th className="py-3 px-4">Tarifa/h (RD$)</th>
+                  <th className="py-3 px-4">Credenciales</th>
                   <th className="py-3 px-5 text-right">Guardar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {maestros.map((m) => {
+                {maestros
+                  .filter((m) => {
+                    const q = busquedaConfig.trim().toLowerCase();
+                    if (!q) return true;
+                    return `${m.nombre} ${m.email} ${m.codigo_ponche}`.toLowerCase().includes(q);
+                  })
+                  .map((m) => {
                   const cur = editingCfg[m.id] || {
                     codigo: m.codigo_ponche,
                     pin: m.pin_ponche,
@@ -1267,7 +1250,7 @@ export default function PoncheClient({
                   };
                   const tienePin = Boolean(m.pin_ponche && m.pin_ponche.trim().length >= 4);
                   return (
-                    <tr key={m.id}>
+                    <tr key={m.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-5 font-bold text-slate-900">
                         {m.nombre}
                         <span className="block text-[11px] font-normal text-slate-400">{m.email}</span>
@@ -1281,12 +1264,23 @@ export default function PoncheClient({
                         />
                       </td>
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2 py-1 rounded-lg font-mono font-bold text-[11px] ${
-                            tienePin ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
-                          }`}>
-                            {tienePin ? "••••" : "Sin PIN"}
-                          </span>
+                        <span className={`px-2 py-1 rounded-lg font-mono font-bold text-[11px] ${
+                          tienePin ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                        }`}>
+                          {tienePin ? "••••" : "Sin PIN"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <input
+                          type="number"
+                          min="0"
+                          value={cur.tarifa}
+                          onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, tarifa: e.target.value } })}
+                          className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold">
                           <button
                             type="button"
                             onClick={() => {
@@ -1295,50 +1289,31 @@ export default function PoncheClient({
                               setPrivatePinErr("");
                               setPrivatePinModal({ id: m.id, nombre: m.nombre, codigo: cur.codigo });
                             }}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
                           >
-                            Definir PIN
+                            PIN
                           </button>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <input
-                          type="number"
-                          min="0"
-                          value={cur.tarifa}
-                          onChange={(e) => setEditingCfg({ ...editingCfg, [m.id]: { ...cur, tarifa: e.target.value } })}
-                          className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono font-bold bg-slate-50"
-                        />
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             disabled={sendingMailId === m.id}
                             onClick={() => handleSendInviteEmail(m)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#990000] hover:bg-[#800000] text-white font-bold text-[11px] cursor-pointer disabled:opacity-50 flex items-center gap-1"
-                            title="Enviar enlace por correo para crear PIN y descargar QR"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer disabled:opacity-50"
                           >
-                            <span className="material-symbols-outlined text-[14px]">mail</span>
-                            <span>{sendingMailId === m.id ? "Enviando..." : "Enviar Correo"}</span>
+                            {sendingMailId === m.id ? "..." : "Correo"}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleCopyInviteLink(m)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer flex items-center gap-1"
-                            title="Copiar enlace único para enviar por WhatsApp"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-[14px]">link</span>
-                            <span>{copiedLinkId === m.id ? "¡Copiado!" : "Copiar Link"}</span>
+                            {copiedLinkId === m.id ? "Copiado" : "Link"}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleOpenQrModal(m)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer flex items-center gap-1"
-                            title="Ver y descargar código QR del docente"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-[14px]">qr_code_2</span>
-                            <span>QR</span>
+                            QR
                           </button>
                         </div>
                       </td>
