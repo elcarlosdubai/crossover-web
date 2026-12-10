@@ -235,7 +235,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {/* SIDEBAR TIPO SAAS PREMIUM (oculto en Recepción para uso 100% por tarjetas) */}
       {!hideSidebar && (
       <aside
-        className={`fixed lg:static inset-y-0 left-0 w-64 bg-white border-r border-gray-200/80 flex flex-col z-50 transform transition-transform duration-200 ease-out ${
+        className={`print:hidden fixed lg:static inset-y-0 left-0 w-64 bg-white border-r border-gray-200/80 flex flex-col z-50 transform transition-transform duration-200 ease-out ${
           isMobileMenuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         } lg:translate-x-0`}
       >
@@ -432,10 +432,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       )}
 
       {/* CONTENIDO PRINCIPAL */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#f8f9fa]">
+      <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#f8f9fa] print:h-auto print:overflow-visible print:bg-white">
         {/* Header Móvil / Barra superior limpia en Recepción (oculto totalmente en Modo Kiosco) */}
         {!isKioscoRoute && (
-        <header className={`h-14 bg-white border-b border-gray-200/80 px-4 sm:px-6 flex justify-between items-center shrink-0 z-30 ${hideSidebar ? "" : "lg:hidden"}`}>
+        <header className={`print:hidden h-14 bg-white border-b border-gray-200/80 px-4 sm:px-6 flex justify-between items-center shrink-0 z-30 ${hideSidebar ? "" : "lg:hidden"}`}>
           <div className="flex items-center gap-3">
             {!hideSidebar && (
               <button
@@ -463,7 +463,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Lienzo interior con padding balanceado */}
-        <div className={isKioscoRoute ? "flex-1 overflow-y-auto" : "flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"}>
+        <div className={isKioscoRoute ? "flex-1 overflow-y-auto" : "flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print:overflow-visible print:p-0"}>
           {children}
         </div>
       </main>

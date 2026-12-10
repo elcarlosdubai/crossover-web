@@ -261,13 +261,22 @@ export default function KioscoClient({
 
             <div className="relative flex-1 min-w-0">
               <input
-                type={isPasswordMasked ? "password" : "text"}
+                type="text"
+                name="kiosco_pin_entry_field"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                data-lpignore="true"
+                data-1p-ignore="true"
+                inputMode={keyboardMode === "123" ? "numeric" : "text"}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value.toUpperCase())}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void handlePonchar();
                 }}
                 placeholder={keyboardMode === "123" ? "PIN" : "Código"}
+                style={isPasswordMasked ? ({ WebkitTextSecurity: "disc" } as React.CSSProperties) : undefined}
                 className="w-full h-12 text-center text-xl font-mono font-black tracking-widest pl-3 pr-10 rounded-2xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-[#990000]"
               />
               <button

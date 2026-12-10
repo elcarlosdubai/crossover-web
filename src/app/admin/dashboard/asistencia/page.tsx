@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { getAuditoriaAsistenciasDirector } from "@/app/actions/asistencia";
+import { getAuditoriaAsistenciasDirector, getReporteAsistenciaCursoAction } from "@/app/actions/asistencia";
 import { getTodayRD } from "@/lib/dateRD";
 import PaginationBar from "@/components/ui/PaginationBar";
 
@@ -12,6 +12,40 @@ export default function AsistenciaDirectorPage() {
   const [busqueda, setBusqueda] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 15;
+
+  // Reporte Impreso Flexible (Mensual / Trimestre / Rango)
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printCursoId, setPrintCursoId] = useState("");
+  const [printInicio, setPrintInicio] = useState(() => `${getTodayRD().slice(0, 7)}-01`);
+  const [printFin, setPrintFin] = useState(() => getTodayRD());
+  const [printModo, setPrintModo] = useState<"auto" | "resumen">("auto");
+  const [loadingPrint, setLoadingPrint] = useState(false);
+  const [reportePrint, setReportePrint] = useState<any>(null);
+
+  const openPrintForCurso = (cursoId?: string) => {
+    const targetId = cursoId || data?.resumenCursos?.[0]?.id || "";
+    setPrintCursoId(targetId);
+    setPrintModalOpen(true);
+  };
+
+  const handleGenerarEImprimir = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!printCursoId) return;
+    setLoadingPrint(true);
+    const res = await getReporteAsistenciaCursoAction({
+      cursoId: printCursoId,
+      fechaInicio: printInicio,
+      fechaFin: printFin,
+    });
+    setLoadingPrint(false);
+    if (res.success) {
+      setReportePrint(res);
+      setPrintModalOpen(false);
+      setTimeout(() => window.print(), 180);
+    } else {
+      alert("Error generando reporte: " + res.error);
+    }
+  };
 
   useEffect(() => {
     loadAuditoria(fecha);
@@ -36,6 +70,7 @@ export default function AsistenciaDirectorPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
+      <div className="print:hidden">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
         <div>
@@ -52,15 +87,26 @@ export default function AsistenciaDirectorPage() {
           </p>
         </div>
 
-        {/* Date Picker */}
-        <div className="flex items-center gap-3 bg-white border border-gray-200 p-2 rounded-2xl shadow-sm">
-          <span className="material-symbols-outlined text-gray-400 pl-2">calendar_month</span>
-          <input 
-            type="date" 
-            value={fecha}
-            onChange={e => setFecha(e.target.value)}
-            className="text-sm font-bold text-gray-800 bg-transparent focus:outline-none pr-3"
-          />
+        {/* Date Picker + Botón Imprimir Reporte */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openPrintForCurso()}
+            disabled={!data?.resumenCursos?.length}
+            className="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 transition"
+          >
+            <span className="material-symbols-outlined text-[17px]">print</span>
+            <span>Imprimir Reporte</span>
+          </button>
+          <div className="flex items-center gap-3 bg-white border border-gray-200 p-2 rounded-2xl shadow-sm">
+            <span className="material-symbols-outlined text-gray-400 pl-2">calendar_month</span>
+            <input 
+              type="date" 
+              value={fecha}
+              onChange={e => setFecha(e.target.value)}
+              className="text-sm font-bold text-gray-800 bg-transparent focus:outline-none pr-3"
+            />
+          </div>
         </div>
       </div>
 
@@ -178,7 +224,15 @@ export default function AsistenciaDirectorPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="py-4 px-6 text-right">
+                      <td className="py-4 px-6 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openPrintForCurso(c.id)}
+                          className="text-slate-700 hover:text-slate-900 font-bold text-xs bg-slate-100 hover:bg-slate-200 py-1.5 px-2.5 rounded-lg mr-2 cursor-pointer transition-all"
+                          title="Imprimir reporte de asistencia de este curso"
+                        >
+                          Imprimir
+                        </button>
                         <button 
                           onClick={() => setSelectedCurso(c)}
                           className="text-blue-600 hover:text-blue-800 font-bold text-xs bg-blue-50 hover:bg-blue-100 py-1.5 px-3 rounded-lg transition-all"
@@ -250,6 +304,237 @@ export default function AsistenciaDirectorPage() {
             </div>
           )}
         </>
+      )}
+
+      {/* Modal Configurar Reporte Impreso de Asistencia */}
+      {printModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleGenerarEImprimir} className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Imprimir Reporte de Asistencia</h3>
+                <p className="text-xs text-slate-500">Hoja normal tamaño Carta vertical</p>
+              </div>
+              <button type="button" onClick={() => setPrintModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Curso / Sección</label>
+              <select
+                value={printCursoId}
+                onChange={(e) => setPrintCursoId(e.target.value)}
+                required
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900"
+              >
+                {(data?.resumenCursos || []).map((c: any) => (
+                  <option key={c.id} value={c.id}>{c.nombre}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Atajos de período</label>
+              <div className="grid grid-cols-3 gap-1.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = new Date(`${getTodayRD()}T12:00:00`);
+                    const s = new Date(b.getFullYear(), b.getMonth(), 1);
+                    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    setPrintInicio(fmt(s));
+                    setPrintFin(getTodayRD());
+                  }}
+                  className="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
+                >
+                  Mes Actual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = new Date(`${getTodayRD()}T12:00:00`);
+                    const s = new Date(b.getFullYear(), b.getMonth() - 1, 1);
+                    const e = new Date(b.getFullYear(), b.getMonth(), 0);
+                    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    setPrintInicio(fmt(s));
+                    setPrintFin(fmt(e));
+                  }}
+                  className="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
+                >
+                  Mes Anterior
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = new Date(`${getTodayRD()}T12:00:00`);
+                    const s = new Date(b.getFullYear(), b.getMonth() - 2, 1);
+                    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    setPrintInicio(fmt(s));
+                    setPrintFin(getTodayRD());
+                  }}
+                  className="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
+                >
+                  Trimestre (3M)
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Desde</label>
+                <input
+                  type="date"
+                  required
+                  value={printInicio}
+                  onChange={(e) => setPrintInicio(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Hasta</label>
+                <input
+                  type="date"
+                  required
+                  value={printFin}
+                  onChange={(e) => setPrintFin(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Formato de hoja</label>
+              <select
+                value={printModo}
+                onChange={(e) => setPrintModo(e.target.value as "auto" | "resumen")}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+              >
+                <option value="auto">Automático (Día por día si es mensual / Resumen si es trimestre)</option>
+                <option value="resumen">Resumen Acumulado (P, T, A, E y %)</option>
+              </select>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPrintModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={loadingPrint}
+                className="flex-1 py-2.5 rounded-xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {loadingPrint ? "Preparando..." : "Imprimir"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      </div>
+
+      {/* ================= DOCUMENTO IMPRIMIBLE DE ASISTENCIA (HOJA CARTA VERTICAL) ================= */}
+      {reportePrint && (
+        <div className="hidden print:block text-slate-900">
+          <div className="border-b-2 border-slate-900 pb-3 mb-4 flex justify-between items-start">
+            <div>
+              <h1 className="text-lg font-black tracking-tight">CROSSOVER CENTRO EDUCATIVO</h1>
+              <p className="text-[10px] text-slate-600">Trasciende con los mejores</p>
+              <p className="text-xs font-black mt-2">{reportePrint.curso?.nombre}</p>
+              <p className="text-[11px] text-slate-700">
+                Docente: <strong>{reportePrint.curso?.profesor}</strong> · Área: {reportePrint.curso?.tipo}
+              </p>
+            </div>
+            <div className="text-right">
+              <h2 className="text-sm font-black uppercase">Reporte Oficial de Asistencia</h2>
+              <p className="text-xs font-bold">Período: {reportePrint.fechaInicio} al {reportePrint.fechaFin}</p>
+              <p className="text-[10px] text-slate-600">
+                Alumnos activos: {reportePrint.rows.length} · Clases registradas: {reportePrint.fechas.length}
+              </p>
+            </div>
+          </div>
+
+          {printModo === "auto" && reportePrint.fechas.length > 0 && reportePrint.fechas.length <= 12 ? (
+            <table className="w-full text-left border-collapse text-[9.5px] border border-slate-400">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-400 text-[8.5px] font-bold uppercase text-slate-800">
+                  <th className="py-1.5 px-1.5 border-r border-slate-300 text-center w-6">#</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300">Estudiante</th>
+                  {reportePrint.fechas.map((f: string) => (
+                    <th key={f} className="py-1.5 px-1 border-r border-slate-300 text-center font-mono">
+                      {f.slice(8, 10)}/{f.slice(5, 7)}
+                    </th>
+                  ))}
+                  <th className="py-1.5 px-1.5 text-center">% Asist.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-300">
+                {reportePrint.rows.map((r: any, idx: number) => (
+                  <tr key={r.id} className="break-inside-avoid">
+                    <td className="py-1 px-1.5 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
+                    <td className="py-1 px-2 border-r border-slate-300 font-bold">{r.nombre}</td>
+                    {reportePrint.fechas.map((f: string) => (
+                      <td key={f} className="py-1 px-1 border-r border-slate-300 text-center font-mono font-bold">
+                        {r.porFecha[f] || "—"}
+                      </td>
+                    ))}
+                    <td className="py-1 px-1.5 text-center font-mono font-black">{r.pct}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase text-slate-800">
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center w-7">#</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300">Estudiante</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Presentes</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Tardanzas</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Ausencias</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Excusados</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Total</th>
+                  <th className="py-1.5 px-2 text-center">% Asist.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-300">
+                {reportePrint.rows.map((r: any, idx: number) => (
+                  <tr key={r.id} className="break-inside-avoid">
+                    <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
+                    <td className="py-1.5 px-2 border-r border-slate-300 font-bold">
+                      {r.nombre}
+                      <span className="block text-[8.5px] font-normal text-slate-500">{r.matricula}</span>
+                    </td>
+                    <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{r.presentes}</td>
+                    <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{r.tardanzas}</td>
+                    <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono font-bold">{r.ausencias}</td>
+                    <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{r.excusados}</td>
+                    <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{r.total}</td>
+                    <td className="py-1.5 px-2 text-center font-mono font-black">{r.pct}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          <p className="text-[9px] text-slate-500 mt-2">
+            Leyenda: P = Presente · T = Tardanza · A = Ausente · E = Excusado
+          </p>
+
+          <div className="grid grid-cols-2 gap-12 pt-14 text-center text-[11px]">
+            <div>
+              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Firma del Docente</div>
+              <p className="text-slate-500">{reportePrint.curso?.profesor}</p>
+            </div>
+            <div>
+              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Dirección Académica</div>
+              <p className="text-slate-500">Revisado / Autorizado</p>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -640,6 +640,36 @@ export default function PoncheClient({
           {/* Filtros y Acciones (Oculto al imprimir) */}
           <div className="print:hidden bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  const base = new Date(`${hoy}T12:00:00`);
+                  const prevStart = new Date(base.getFullYear(), base.getMonth() - 1, 1);
+                  const prevEnd = new Date(base.getFullYear(), base.getMonth(), 0);
+                  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                  setPage(1);
+                  setFechaInicio(fmt(prevStart));
+                  setFechaFin(fmt(prevEnd));
+                }}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer transition"
+                title="Seleccionar todo el mes anterior (ideal para imprimir el día 5)"
+              >
+                Mes Anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const base = new Date(`${hoy}T12:00:00`);
+                  const curStart = new Date(base.getFullYear(), base.getMonth(), 1);
+                  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                  setPage(1);
+                  setFechaInicio(fmt(curStart));
+                  setFechaFin(hoy);
+                }}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer transition"
+              >
+                Mes Actual
+              </button>
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
                 <span className="text-slate-400 font-bold">Desde:</span>
                 <input

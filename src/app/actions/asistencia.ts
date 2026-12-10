@@ -341,3 +341,103 @@ export async function justificarInasistenciaEstudiante(
     return { success: false, error: error.message };
   }
 }
+
+export async function getReporteAsistenciaCursoAction({
+  cursoId,
+  fechaInicio,
+  fechaFin,
+}: {
+  cursoId: string;
+  fechaInicio: string;
+  fechaFin: string;
+}) {
+  try {
+    await requireRole(ROLES_ASISTENCIA);
+
+    const [{ data: curso, error: cErr }, { data: estudiantes, error: eErr }, { data: asistencias, error: aErr }] =
+      await Promise.all([
+        supabase
+          .from('cursos')
+          .select('id, nombre, tipo, hora_inicio, hora_fin, profesor:perfiles_usuarios(id, nombre)')
+          .eq('id', cursoId)
+          .single(),
+        supabase
+          .from('estudiantes')
+          .select('id, matricula, nombres, apellidos, tutor_telefono, estado')
+          .eq('curso_id', cursoId)
+          .eq('estado', 'ACTIVO')
+          .order('nombres', { ascending: true }),
+        supabase
+          .from('asistencias')
+          .select('estudiante_id, fecha, estado')
+          .eq('curso_id', cursoId)
+          .gte('fecha', fechaInicio)
+          .lte('fecha', fechaFin)
+          .order('fecha', { ascending: true }),
+      ]);
+
+    if (cErr) throw cErr;
+    if (eErr) throw eErr;
+    if (aErr) throw aErr;
+
+    const fechas = Array.from(new Set((asistencias || []).map((a: any) => a.fecha))).sort();
+    const rows = (estudiantes || []).map((est: any) => {
+      const estAsist = (asistencias || []).filter((a: any) => a.estudiante_id === est.id);
+      const porFecha: Record<string, string> = {};
+      let presentes = 0;
+      let tardanzas = 0;
+      let ausencias = 0;
+      let excusados = 0;
+
+      for (const a of estAsist) {
+        const code =
+          a.estado === 'PRESENTE' ? 'P' :
+          a.estado === 'TARDANZA' ? 'T' :
+          a.estado === 'EXCUSADO' ? 'E' : 'A';
+        porFecha[a.fecha] = code;
+        if (code === 'P') presentes++;
+        else if (code === 'T') tardanzas++;
+        else if (code === 'E') excusados++;
+        else ausencias++;
+      }
+
+      const total = presentes + tardanzas + ausencias + excusados;
+      const pct = total > 0 ? Math.round(((presentes + excusados + tardanzas) / total) * 100) : 100;
+
+      return {
+        id: est.id,
+        matricula: est.matricula,
+        nombre: `${est.nombres || ''} ${est.apellidos || ''}`.trim(),
+        telefono: est.tutor_telefono || '',
+        porFecha,
+        presentes,
+        tardanzas,
+        ausencias,
+        excusados,
+        total,
+        pct,
+      };
+    });
+
+    const profNombre = Array.isArray((curso as any)?.profesor)
+      ? ((curso as any).profesor[0]?.nombre || 'Sin asignar')
+      : ((curso as any)?.profesor?.nombre || 'Sin asignar');
+
+    return {
+      success: true,
+      curso: {
+        id: curso?.id,
+        nombre: curso?.nombre || 'Curso',
+        tipo: curso?.tipo || 'Instituto',
+        profesor: profNombre,
+      },
+      fechaInicio,
+      fechaFin,
+      fechas,
+      rows,
+    };
+  } catch (error: any) {
+    console.error("Error en getReporteAsistenciaCursoAction:", error);
+    return { success: false, error: error.message };
+  }
+}

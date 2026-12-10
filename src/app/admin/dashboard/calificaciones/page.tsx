@@ -207,6 +207,7 @@ export default function CalificacionesDocentePage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
+      <div className="print:hidden space-y-4">
       {/* Header Limpio y Minimalista */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-2 gap-4">
         <div>
@@ -215,8 +216,8 @@ export default function CalificacionesDocentePage() {
           </h1>
         </div>
 
-        {/* Selector de Curso */}
-        <div className="flex items-center gap-3">
+        {/* Selector de Curso + Botón Imprimir */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <label className="text-xs font-bold text-gray-500 uppercase tracking-wider shrink-0">Clase:</label>
           <select
             value={selectedCursoId}
@@ -229,6 +230,16 @@ export default function CalificacionesDocentePage() {
               </option>
             ))}
           </select>
+          {tab === "calificaciones" && detalle && (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition"
+            >
+              <span className="material-symbols-outlined text-[17px]">print</span>
+              <span>Imprimir Sábana</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -864,6 +875,122 @@ export default function CalificacionesDocentePage() {
             );
           })()}
         </>
+      )}
+      </div>
+
+      {/* ================= REPORTE IMPRESO: SÁBANA DE CALIFICACIONES (HOJA CARTA VERTICAL) ================= */}
+      {detalle && (
+        <div className="hidden print:block text-slate-900">
+          <div className="border-b-2 border-slate-900 pb-3 mb-4 flex justify-between items-start">
+            <div>
+              <h1 className="text-lg font-black tracking-tight">CROSSOVER CENTRO EDUCATIVO</h1>
+              <p className="text-[10px] text-slate-600">Trasciende con los mejores</p>
+              <p className="text-xs font-black mt-2">{detalle.curso?.nombre}</p>
+              <p className="text-[11px] text-slate-700">
+                Docente: <strong>{detalle.curso?.profesor?.nombre || "Sin asignar"}</strong> · Área: {detalle.curso?.tipo || "Instituto"}
+              </p>
+            </div>
+            <div className="text-right">
+              <h2 className="text-sm font-black uppercase">Sábana de Calificaciones</h2>
+              <p className="text-xs font-bold">
+                {mesActivo === "resumen" ? "Trimestre Completo (Resumen)" : `Período: Mes ${mesActivo}`}
+              </p>
+              <p className="text-[10px] text-slate-600">Fecha emisión: {fecha}</p>
+              <p className="text-[10px] text-slate-600">Total alumnos: {detalle.estudiantes.length}</p>
+            </div>
+          </div>
+
+          {mesActivo === "resumen" ? (
+            <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase text-slate-800">
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center w-8">#</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300">Estudiante</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Mes 1</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Mes 2</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Mes 3</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center">Promedio</th>
+                  <th className="py-1.5 px-2 text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-300">
+                {detalle.estudiantes.map((est: any, idx: number) => {
+                  const m1 = calcularNotaMes(est.id, 1);
+                  const m2 = calcularNotaMes(est.id, 2);
+                  const m3 = calcularNotaMes(est.id, 3);
+                  const prom = calcularPromedioTotal(est.id, detalle.curso?.total_periodos || 3);
+                  const estado = prom === null ? "En curso" : prom >= 70 ? "Aprobado" : "Reprobado";
+                  return (
+                    <tr key={est.id} className="break-inside-avoid">
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 font-bold">
+                        {est.nombres} {est.apellidos}
+                        <span className="block text-[9px] font-normal text-slate-500">{est.matricula}</span>
+                      </td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{m1 !== null ? m1 : "—"}</td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{m2 !== null ? m2 : "—"}</td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{m3 !== null ? m3 : "—"}</td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono font-black">{prom !== null ? prom : "—"}</td>
+                      <td className="py-1.5 px-2 text-center font-bold">{estado}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase text-slate-800">
+                  <th className="py-1.5 px-2 border-r border-slate-300 text-center w-8">#</th>
+                  <th className="py-1.5 px-2 border-r border-slate-300">Estudiante</th>
+                  {(detalle.curso?.criterios || []).map((c: any) => (
+                    <th key={c.id} className="py-1.5 px-1.5 border-r border-slate-300 text-center">
+                      {c.nombre} ({c.porcentaje}%)
+                    </th>
+                  ))}
+                  <th className="py-1.5 px-2 text-center">Total Mes {mesActivo}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-300">
+                {detalle.estudiantes.map((est: any, idx: number) => {
+                  const totalMes = calcularNotaMes(est.id, typeof mesActivo === "number" ? mesActivo : 1);
+                  return (
+                    <tr key={est.id} className="break-inside-avoid">
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{idx + 1}</td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 font-bold">
+                        {est.nombres} {est.apellidos}
+                        <span className="block text-[9px] font-normal text-slate-500">{est.matricula}</span>
+                      </td>
+                      {(detalle.curso?.criterios || []).map((c: any) => {
+                        const keyMes = `${est.id}_${c.id}_mes${mesActivo}`;
+                        const val = notasMap[keyMes] !== undefined ? notasMap[keyMes] : (mesActivo === 1 ? notasMap[`${est.id}_${c.id}`] : undefined);
+                        return (
+                          <td key={c.id} className="py-1.5 px-1.5 border-r border-slate-300 text-center font-mono">
+                            {val !== undefined && val !== null ? val : "—"}
+                          </td>
+                        );
+                      })}
+                      <td className="py-1.5 px-2 text-center font-mono font-black">
+                        {totalMes !== null ? totalMes : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+
+          <div className="grid grid-cols-2 gap-12 pt-14 text-center text-[11px]">
+            <div>
+              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Firma del Docente</div>
+              <p className="text-slate-500">{detalle.curso?.profesor?.nombre || "Docente titular"}</p>
+            </div>
+            <div>
+              <div className="border-t border-slate-800 pt-2 font-bold uppercase">Dirección Académica</div>
+              <p className="text-slate-500">Revisado / Autorizado</p>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
