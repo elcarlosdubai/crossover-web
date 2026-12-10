@@ -160,9 +160,30 @@ export async function getDirectorDashboardMetrics() {
       .sort((a, b) => b.faltas - a.faltas)
       .slice(0, 12);
 
+    const totalAlumnosHoy = aulasDeHoy.reduce((acc, a) => acc + (a.totalAlumnos || 0), 0);
+
+    // Ponche docente de hoy (seguro, sin romper si no hay registros)
+    let poncheHoy = { total: 0, aTiempo: 0, tarde: 0, sinSalida: 0 };
+    try {
+      const { data: ponches } = await supabase
+        .from('ponches_docentes')
+        .select('id, estado, hora_entrada, hora_salida')
+        .eq('fecha', today);
+      const list = ponches || [];
+      poncheHoy = {
+        total: list.length,
+        aTiempo: list.filter((p: any) => p.estado === 'A_TIEMPO').length,
+        tarde: list.filter((p: any) => p.estado === 'TARDE').length,
+        sinSalida: list.filter((p: any) => p.hora_entrada && !p.hora_salida && p.estado !== 'AUSENTE').length,
+      };
+    } catch {
+      // ignorar si la tabla no estuviera disponible
+    }
+
     return {
       kpis: {
         totalEstudiantesActivos,
+        totalAlumnosHoy,
         totalDocentes,
         totalCursos,
         totalAulasHoy: aulasDeHoy.length > 0 ? aulasDeHoy.length : totalAulasHoy,
@@ -177,6 +198,7 @@ export async function getDirectorDashboardMetrics() {
         accionesAuditoriaHoy: accionesAuditoriaHoy || 0,
         solicitudesDocentesPendientes: solicitudesDocentesPendientes || 0
       },
+      poncheHoy,
       cumplimientoAulas,
       estudiantesRiesgo,
       fechaHoy: today

@@ -416,11 +416,11 @@ export default function DashboardHome() {
                   {pctAsist}%
                 </span>
                 <span className="text-xs font-semibold text-slate-600">
-                  {kpis.presentesHoy} / {kpis.totalEstudiantesActivos}
+                  {kpis.presentesHoy} / {kpis.totalAlumnosHoy || kpis.totalEstudiantesActivos}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-1 truncate">
-                Estudiantes presentes hoy
+                Presentes de las clases de hoy
               </p>
             </div>
 
@@ -612,6 +612,36 @@ export default function DashboardHome() {
 
             {/* BLOQUE DERECHO: ATENCIÓN REQUERIDA & RECEPCIÓN */}
             <div className="space-y-6">
+
+              {/* Pulso rápido de Ponche Docente (Hoy) */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-slate-900">Ponche Docente (Hoy)</h2>
+                    <p className="text-[11px] text-slate-500">Control de entradas y salidas</p>
+                  </div>
+                  <Link
+                    href="/admin/dashboard/ponche"
+                    className="text-xs font-bold text-[#990000] hover:underline"
+                  >
+                    Ver ponche →
+                  </Link>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl py-2 px-1">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Ponches</span>
+                    <span className="text-lg font-black text-slate-900">{data?.poncheHoy?.total || 0}</span>
+                  </div>
+                  <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl py-2 px-1">
+                    <span className="text-[10px] font-bold uppercase text-amber-700 block">Tarde</span>
+                    <span className="text-lg font-black text-amber-700">{data?.poncheHoy?.tarde || 0}</span>
+                  </div>
+                  <div className="bg-rose-50/70 border border-rose-200/80 rounded-xl py-2 px-1">
+                    <span className="text-[10px] font-bold uppercase text-[#990000] block">Sin salida</span>
+                    <span className="text-lg font-black text-[#990000]">{data?.poncheHoy?.sinSalida || 0}</span>
+                  </div>
+                </div>
+              </div>
               
               {/* Solicitudes docentes pendientes si existen */}
               {(kpis.solicitudesDocentesPendientes || 0) > 0 && (

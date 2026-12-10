@@ -331,8 +331,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {renderNavItem("/admin/dashboard/cursos", "Cursos & Horarios", "auto_stories")}
               {renderNavItem("/admin/dashboard/estudiantes", "Estudiantes", "school")}
               {renderNavItem("/admin/dashboard/maestros", "Cuerpo Docente", "badge")}
-              {renderNavItem("/admin/dashboard/ponche", "Ponche", "schedule")}
               {renderNavItem("/admin/dashboard/asistencia", "Auditoría Asistencias", "fact_check")}
+              {renderNavItem("/admin/dashboard/calificaciones", "Sábana Calificaciones", "assignment")}
+              {renderNavItem("/admin/dashboard/ponche", "Ponche", "schedule")}
             </div>
           )}
 
