@@ -638,61 +638,68 @@ export default function PoncheClient({
           {/* VISTA DE PANTALLA (Se oculta al imprimir para dar paso a las hojas individuales por maestro) */}
           <div className="print:hidden space-y-6">
 
-          {/* Filtros y Acciones (Oculto al imprimir) */}
-          <div className="print:hidden bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Barra de Filtros y Acciones (1 sola línea uniforme en desktop, altura h-9) */}
+          <div className="print:hidden bg-white px-4 py-3 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  const base = new Date(`${hoy}T12:00:00`);
-                  const prevStart = new Date(base.getFullYear(), base.getMonth() - 1, 1);
-                  const prevEnd = new Date(base.getFullYear(), base.getMonth(), 0);
-                  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                  setPage(1);
-                  setFechaInicio(fmt(prevStart));
-                  setFechaFin(fmt(prevEnd));
-                }}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer transition"
-                title="Seleccionar todo el mes anterior (ideal para imprimir el día 5)"
-              >
-                Mes Anterior
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const base = new Date(`${hoy}T12:00:00`);
-                  const curStart = new Date(base.getFullYear(), base.getMonth(), 1);
-                  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                  setPage(1);
-                  setFechaInicio(fmt(curStart));
-                  setFechaFin(hoy);
-                }}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer transition"
-              >
-                Mes Actual
-              </button>
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <span className="text-slate-400 font-bold">Desde:</span>
+              {/* Segmented control período rápido */}
+              <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl h-9 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const base = new Date(`${hoy}T12:00:00`);
+                    const prevStart = new Date(base.getFullYear(), base.getMonth() - 1, 1);
+                    const prevEnd = new Date(base.getFullYear(), base.getMonth(), 0);
+                    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    setPage(1);
+                    setFechaInicio(fmt(prevStart));
+                    setFechaFin(fmt(prevEnd));
+                  }}
+                  className="px-2.5 h-7 rounded-lg hover:bg-white hover:shadow-2xs text-slate-700 font-bold cursor-pointer transition whitespace-nowrap"
+                  title="Seleccionar todo el mes anterior (ideal para imprimir el día 5)"
+                >
+                  Mes Anterior
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const base = new Date(`${hoy}T12:00:00`);
+                    const curStart = new Date(base.getFullYear(), base.getMonth(), 1);
+                    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    setPage(1);
+                    setFechaInicio(fmt(curStart));
+                    setFechaFin(hoy);
+                  }}
+                  className="px-2.5 h-7 rounded-lg hover:bg-white hover:shadow-2xs text-slate-700 font-bold cursor-pointer transition whitespace-nowrap"
+                >
+                  Mes Actual
+                </button>
+              </div>
+
+              {/* Rango de fechas compacto en 1 solo control */}
+              <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 h-9 shrink-0">
                 <input
                   type="date"
+                  aria-label="Fecha desde"
                   value={fechaInicio}
                   onChange={(e) => { setPage(1); setFechaInicio(e.target.value); }}
-                  className="bg-transparent font-bold text-slate-900 focus:outline-none"
+                  className="bg-transparent font-bold text-slate-900 focus:outline-none text-xs w-[112px]"
                 />
-              </div>
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                <span className="text-slate-400 font-bold">Hasta:</span>
+                <span className="text-slate-400 font-bold">→</span>
                 <input
                   type="date"
+                  aria-label="Fecha hasta"
                   value={fechaFin}
                   onChange={(e) => { setPage(1); setFechaFin(e.target.value); }}
-                  className="bg-transparent font-bold text-slate-900 focus:outline-none"
+                  className="bg-transparent font-bold text-slate-900 focus:outline-none text-xs w-[112px]"
                 />
               </div>
+
+              {/* Selector de maestro */}
               <select
+                aria-label="Filtrar por maestro"
                 value={profesorFilter}
                 onChange={(e) => { setPage(1); setProfesorFilter(e.target.value); }}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800 focus:outline-none"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 h-9 font-bold text-slate-800 focus:outline-none text-xs max-w-[210px]"
               >
                 <option value="todos">Todos los maestros</option>
                 {maestros.map((m) => (
@@ -701,7 +708,8 @@ export default function PoncheClient({
               </select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Acciones alineadas en 1 sola línea (nunca se parten) */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -718,26 +726,27 @@ export default function PoncheClient({
                   });
                   setManualModal(true);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 h-9 rounded-xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
-                <span>Registro Manual</span>
+                <span>Registro</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+                title="Exportar a Excel / CSV"
               >
                 <span className="material-symbols-outlined text-[16px]">download</span>
-                <span>Excel / CSV</span>
+                <span>CSV</span>
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[16px]">print</span>
-                <span>Imprimir Reporte</span>
+                <span>Imprimir</span>
               </button>
             </div>
           </div>
