@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { pushDataLayerEvent } from "@/lib/analytics";
 
 type Area = "colegio" | "instituto" | "deportes" | "infotep" | null;
 type Course = string | null;
@@ -101,17 +102,13 @@ export default function InscripcionPage() {
       }
 
       // Éxito: registrar evento de conversión en Tag Manager / Google Ads y pasar a cuentas
-      if (typeof window !== "undefined") {
-        (window as any).dataLayer = (window as any).dataLayer || [];
-        (window as any).dataLayer.push({
-          event: "generate_lead",
-          click_location: "inscripcion_form",
-          lead_source: "inscripcion",
-          lead_area: activeArea || "instituto",
-          lead_curso: activeCourse,
-          button_label: "Enviar Pre-Inscripción",
-        });
-      }
+      pushDataLayerEvent("generate_lead", {
+        click_location: "inscripcion_form",
+        lead_source: "inscripcion",
+        lead_area: activeArea || "instituto",
+        lead_curso: activeCourse || "General",
+        button_label: "Enviar Pre-Inscripción",
+      });
       setIsFormSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {

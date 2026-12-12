@@ -91,6 +91,16 @@ export default function RootLayout({
           'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
           })(window,document,'script','dataLayer','GTM-WNBS2DZS');`}
         </Script>
+        <Script
+          src="https://www.googletagmanager.com/gtag/js?id=AW-10981815036"
+          strategy="afterInteractive"
+        />
+        <Script id="google-ads-gtag" strategy="afterInteractive">
+          {`window.dataLayer = window.dataLayer || [];
+          window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+          window.gtag('js', new Date());
+          window.gtag('config', 'AW-10981815036', { send_page_view: false });`}
+        </Script>
         <Navbar />
         <div className="flex-1">
           {children}
