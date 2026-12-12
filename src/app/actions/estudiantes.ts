@@ -160,6 +160,7 @@ export async function createEstudiante(data: {
   tutor_nombre?: string;
   tutor_telefono?: string;
   email?: string;
+  tutor_email?: string;
 }) {
   try {
     await requireRole(ROLES_ESTUDIANTES);
@@ -172,12 +173,12 @@ export async function createEstudiante(data: {
       .from('estudiantes')
       .insert({
         matricula,
-        nombres: data.nombres,
-        apellidos: data.apellidos,
+        nombres: data.nombres.trim(),
+        apellidos: data.apellidos.trim(),
         curso_id: data.curso_id,
-        tutor_nombre: data.tutor_nombre || '',
-        tutor_telefono: data.tutor_telefono || '',
-        email: data.email || null,
+        tutor_nombre: data.tutor_nombre?.trim() || '',
+        tutor_telefono: data.tutor_telefono?.trim() || '',
+        tutor_email: (data.tutor_email ?? data.email)?.trim() || null,
         token_consulta: tokenConsulta,
         estado: 'ACTIVO'
       })
@@ -310,6 +311,7 @@ export async function updateEstudiante(id: string, data: {
   tutor_nombre?: string;
   tutor_telefono?: string;
   email?: string;
+  tutor_email?: string;
   estado?: string;
 }) {
   try {
@@ -317,12 +319,12 @@ export async function updateEstudiante(id: string, data: {
     const { data: updated, error } = await supabase
       .from('estudiantes')
       .update({
-        nombres: data.nombres,
-        apellidos: data.apellidos,
+        nombres: data.nombres.trim(),
+        apellidos: data.apellidos.trim(),
         curso_id: data.curso_id,
-        tutor_nombre: data.tutor_nombre || '',
-        tutor_telefono: data.tutor_telefono || '',
-        email: data.email || null,
+        tutor_nombre: data.tutor_nombre?.trim() || '',
+        tutor_telefono: data.tutor_telefono?.trim() || '',
+        tutor_email: (data.tutor_email ?? data.email)?.trim() || null,
         estado: data.estado || 'ACTIVO'
       })
       .eq('id', id)
@@ -331,7 +333,9 @@ export async function updateEstudiante(id: string, data: {
 
     if (error) throw error;
     revalidatePath('/admin/dashboard/estudiantes');
+    revalidatePath(`/admin/dashboard/estudiantes/${id}`);
     revalidatePath('/admin/dashboard/asistencia');
+    revalidatePath('/admin/dashboard/calificaciones');
     revalidatePath('/admin/dashboard/cursos');
     if (data.curso_id) {
       revalidatePath(`/admin/dashboard/cursos/${data.curso_id}`);

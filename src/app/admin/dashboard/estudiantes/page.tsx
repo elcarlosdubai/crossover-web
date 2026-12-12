@@ -104,7 +104,7 @@ export default function GestorEstudiantesPage() {
         curso_id: res.estudiante.curso_id || "",
         tutor_nombre: res.estudiante.tutor_nombre || "",
         tutor_telefono: res.estudiante.tutor_telefono || "",
-        email: res.estudiante.email || "",
+        email: res.estudiante.tutor_email || res.estudiante.email || "",
         estado: res.estudiante.estado || "ACTIVO"
       });
     }
@@ -817,8 +817,9 @@ export default function GestorEstudiantesPage() {
                             className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-primary"
                           >
                             <option value="ACTIVO">ACTIVO (En clases)</option>
+                            <option value="RETIRADO">RETIRADO</option>
                             <option value="EGRESADO">EGRESADO (Graduado)</option>
-                            <option value="INACTIVO">INACTIVO (Retirado / Pausado)</option>
+                            <option value="INACTIVO">INACTIVO (Pausado)</option>
                           </select>
                         </div>
                       </div>

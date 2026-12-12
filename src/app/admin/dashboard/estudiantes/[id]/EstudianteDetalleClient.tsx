@@ -46,7 +46,7 @@ export default function EstudianteDetalleClient({
     curso_id: expediente.estudiante?.curso_id || "",
     tutor_nombre: expediente.estudiante?.tutor_nombre || "",
     tutor_telefono: expediente.estudiante?.tutor_telefono || "",
-    email: expediente.estudiante?.email || "",
+    email: expediente.estudiante?.tutor_email || expediente.estudiante?.email || "",
     estado: expediente.estudiante?.estado || "ACTIVO"
   });
   const [savingEdit, setSavingEdit] = useState(false);
@@ -1142,8 +1142,9 @@ export default function EstudianteDetalleClient({
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-primary"
                 >
                   <option value="ACTIVO">ACTIVO (En clases)</option>
+                  <option value="RETIRADO">RETIRADO</option>
                   <option value="EGRESADO">EGRESADO (Graduado)</option>
-                  <option value="INACTIVO">INACTIVO (Retirado / Pausado)</option>
+                  <option value="INACTIVO">INACTIVO (Pausado)</option>
                 </select>
               </div>
             </div>
