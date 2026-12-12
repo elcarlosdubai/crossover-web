@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import React from "react";
+import TrackedWhatsAppLink from "@/components/TrackedWhatsAppLink";
 
 export const metadata: Metadata = {
   title: "Contacto y Ubicación",
@@ -71,7 +72,16 @@ export default function ContactoPage() {
                   <h3 className="font-body font-bold text-on-background text-sm uppercase tracking-wider mb-1">Teléfono & WhatsApp</h3>
                   <p className="font-body text-on-background-muted leading-relaxed">
                     <a href="tel:+18099220880" className="hover:text-primary transition-colors block">+1 809-922-0880</a>
-                    <a href="https://wa.me/18099220880" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors text-sm font-medium text-green-600 mt-1 inline-block">Enviar WhatsApp</a>
+                    <TrackedWhatsAppLink
+                      href="https://wa.me/18099220880"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      clickLocation="contacto_page"
+                      buttonLabel="Enviar WhatsApp"
+                      className="hover:text-primary transition-colors text-sm font-medium text-green-600 mt-1 inline-block"
+                    >
+                      Enviar WhatsApp
+                    </TrackedWhatsAppLink>
                   </p>
                 </div>
               </div>

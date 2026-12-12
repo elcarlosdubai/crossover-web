@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { pushDataLayerEvent } from "@/lib/analytics";
 
 type CategoryId = "instituto" | "informatica" | "colegio" | "deportes" | "infotep";
 
@@ -620,6 +621,19 @@ function MobileLinkHubContent() {
         console.warn("Disparador interno:", err);
       }
 
+      pushDataLayerEvent("generate_lead", {
+        click_location: "link_hub_form",
+        lead_source: "link",
+        lead_area: activeCategoryData?.title || selectedCat || "general",
+        lead_curso: selectedCourse?.name || "General",
+        lead_horario: selectedSchedule || "",
+        lead_intent: intentType,
+        button_label:
+          intentType === "inscribirme"
+            ? "Confirmar Pre-Inscripción"
+            : "Solicitar Información",
+      });
+
       setExito(true);
 
     } catch (err) {
@@ -715,6 +729,13 @@ function MobileLinkHubContent() {
                   href="https://wa.me/18099220880?text=Hola%20Crossover,%20tengo%20una%20pregunta%20general%20sobre%20los%20programas"
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    pushDataLayerEvent("whatsapp_click", {
+                      click_location: "link_hub",
+                      button_label: "¿Dudas? Hablar directo con Recepción",
+                      lead_curso: selectedCourse?.name || "General",
+                    })
+                  }
                   className="w-full py-3 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-xs"
                 >
                   <span className="material-symbols-outlined text-base text-emerald-600">chat</span>

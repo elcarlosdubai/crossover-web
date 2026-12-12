@@ -1,6 +1,7 @@
 "use client";
 import React from 'react';
 import { usePathname } from 'next/navigation';
+import { pushDataLayerEvent } from '@/lib/analytics';
 
 export default function WhatsAppButton() {
   const pathname = usePathname();
@@ -17,6 +18,14 @@ export default function WhatsAppButton() {
       href={waLink}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() =>
+        pushDataLayerEvent("whatsapp_click", {
+          click_location: "floating_button",
+          button_label: "Botón flotante WhatsApp",
+          page_path: pathname,
+          lead_curso: "General",
+        })
+      }
       className="fixed bottom-6 right-6 z-50 bg-[#25D366] text-white w-14 h-14 rounded-full flex items-center justify-center shadow-[0_4px_14px_rgba(37,211,102,0.4)] hover:scale-110 hover:shadow-[0_6px_20px_rgba(37,211,102,0.6)] transition-all duration-300 group"
       aria-label="Contactar por WhatsApp"
     >

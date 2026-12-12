@@ -105,8 +105,11 @@ export default function InscripcionPage() {
         (window as any).dataLayer = (window as any).dataLayer || [];
         (window as any).dataLayer.push({
           event: "generate_lead",
+          click_location: "inscripcion_form",
+          lead_source: "inscripcion",
           lead_area: activeArea || "instituto",
           lead_curso: activeCourse,
+          button_label: "Enviar Pre-Inscripción",
         });
       }
       setIsFormSubmitted(true);
