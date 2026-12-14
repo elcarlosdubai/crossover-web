@@ -934,6 +934,14 @@ export default function PoncheClient({
                         r.estado !== "AUSENTE" && r.hora_salida
                           ? Math.round((sch.desdeInicioHastaSalidaHoras - (r.horas_trabajadas || 0)) * 100) / 100
                           : 0;
+                      const excesoGuardado =
+                        r.estado !== "AUSENTE" &&
+                        r.hora_salida &&
+                        r.tipo === "CLASE" &&
+                        sch.horarioLabel &&
+                        (r.horas_trabajadas || 0) > sch.horarioHoras + 0.1
+                          ? Math.round(((r.horas_trabajadas || 0) - sch.horarioHoras) * 100) / 100
+                          : 0;
                       const openEditRow = () => {
                         setManualForm({
                           id: r.id,
@@ -966,9 +974,19 @@ export default function PoncheClient({
                               type="button"
                               onClick={openEditRow}
                               className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold cursor-pointer transition"
-                              title="Hay tiempo sobrante después del horario asignado. Haz clic para aprobar o descartar horas extra."
+                              title="Hay tiempo sobrante después del horario asignado. Haz clic para aprobar o rechazar horas extra."
                             >
                               +{formatHoursHM(extraPendiente)} extra
+                            </button>
+                          )}
+                          {extraPendiente < 0.25 && excesoGuardado >= 0.15 && (
+                            <button
+                              type="button"
+                              onClick={openEditRow}
+                              className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-[#990000] border border-rose-200 text-[10px] font-bold cursor-pointer transition"
+                              title={`Tiene +${formatHoursHM(excesoGuardado)} por encima de su horario (${formatHoursHM(sch.horarioHoras)}). Haz clic para rechazar el exceso o dejarlo aprobado.`}
+                            >
+                              +{formatHoursHM(excesoGuardado)} sobre horario
                             </button>
                           )}
                         </td>
@@ -1034,25 +1052,31 @@ export default function PoncheClient({
                           </div>
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap print:hidden">
-                          <button
-                            type="button"
-                            onClick={openEditRow}
-                            className="text-slate-600 hover:text-[#990000] font-bold mr-2 cursor-pointer"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (confirm("¿Eliminar este registro de ponche?")) {
-                                await eliminarPoncheAction(r.id);
-                                await refreshAll();
-                              }
-                            }}
-                            className="text-rose-600 hover:underline font-bold cursor-pointer"
-                          >
-                            Borrar
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={openEditRow}
+                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center cursor-pointer transition"
+                              title="Editar ponche / revisar horas extra"
+                              aria-label="Editar ponche"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (confirm("¿Eliminar este registro de ponche?")) {
+                                  await eliminarPoncheAction(r.id);
+                                  await refreshAll();
+                                }
+                              }}
+                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer transition"
+                              title="Eliminar registro"
+                              aria-label="Eliminar registro"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">delete</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                       );
@@ -1238,16 +1262,14 @@ export default function PoncheClient({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-12 pt-6 text-center text-[11px]">
+                    <div className="grid grid-cols-2 gap-16 pt-8 text-center text-[11px]">
                       <div>
-                        <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Elaborado por</div>
-                        <p className="text-slate-900 font-bold text-[11px] mt-0.5">{rep.profesorNombre}</p>
-                        <p className="text-slate-500 text-[9px]">Docente · Firma</p>
+                        <div className="border-t border-slate-800 pt-1.5 font-bold text-slate-900">{rep.profesorNombre}</div>
+                        <p className="text-slate-500 text-[9px] uppercase tracking-wider mt-0.5">Docente</p>
                       </div>
                       <div>
-                        <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Revisado / Autorizado</div>
-                        <p className="text-slate-900 font-bold text-[11px] mt-0.5">{directorNombre}</p>
-                        <p className="text-slate-500 text-[9px]">Dirección · Firma</p>
+                        <div className="border-t border-slate-800 pt-1.5 font-bold text-slate-900">{directorNombre}</div>
+                        <p className="text-slate-500 text-[9px] uppercase tracking-wider mt-0.5">Director</p>
                       </div>
                     </div>
                   </div>
