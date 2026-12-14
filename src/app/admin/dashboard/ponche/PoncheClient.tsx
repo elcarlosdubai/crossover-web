@@ -107,14 +107,14 @@ function getScheduleInfo(
 
   let baseMins = 0;
   for (const b of merged) {
-    const start = Math.max(m1!, b.s);
-    const end = Math.min(m2!, b.e);
+    const start = m1! <= b.s + 5 ? b.s : m1!;
+    const end = m2! >= b.e - 5 ? b.e : m2!;
     if (end > start) baseMins += end - start;
   }
 
   const firstStart = merged[0].s;
   const lastEnd = merged[merged.length - 1].e;
-  const effStart = Math.max(m1!, firstStart);
+  const effStart = m1! <= firstStart + 5 ? firstStart : m1!;
   const desdeInicioHastaSalidaHoras =
     m2! > effStart ? Math.round(((m2! - effStart) / 60) * 100) / 100 : tiempoRealHoras;
   const horarioHoras = baseMins > 0 ? Math.round((baseMins / 60) * 100) / 100 : tiempoRealHoras;

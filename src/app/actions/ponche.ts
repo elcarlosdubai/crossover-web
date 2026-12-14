@@ -125,8 +125,9 @@ function calcScheduledHours(
 
   let totalMins = 0;
   for (const b of merged) {
-    const start = Math.max(m1, b.s);
-    const end = Math.min(m2, b.e);
+    // Tolerancia de 5 min: si llegó a tiempo (<= b.s + 5) cuenta desde b.s; si salió en hora (>= b.e - 5) cuenta hasta b.e
+    const start = m1 <= b.s + 5 ? b.s : m1;
+    const end = m2 >= b.e - 5 ? b.e : m2;
     if (end > start) {
       totalMins += end - start;
     }
