@@ -80,13 +80,70 @@ function calcDiffHours(entrada?: string | null, salida?: string | null): number 
   return Math.round(((m2 - m1) / 60) * 100) / 100;
 }
 
+function getDayOfWeekFromDate(fecha: string): number {
+  const dt = new Date(`${fecha}T12:00:00`);
+  return isNaN(dt.getTime()) ? new Date().getDay() : dt.getDay();
+}
+
+// Calcula las horas base pagables según el horario oficial de las secciones del día.
+// Ej: entra 08:17 para clase 08:30-12:00 -> cuenta desde 08:30 hasta 12:00 (3.5h).
+// Cualquier tiempo después de 12:00 queda como extra pendiente de aprobación del director.
+function calcScheduledHours(
+  entrada: string | null | undefined,
+  salida: string | null | undefined,
+  cursos: MaestroPoncheConfig["cursos"],
+  fecha: string,
+  tipo: TipoPonche
+): number {
+  const raw = calcDiffHours(entrada, salida);
+  if (raw <= 0) return 0;
+  if (tipo === "WORKSHOP" || tipo === "EXTRA") return raw;
+
+  const m1 = timeToMinutes(entrada);
+  const m2 = timeToMinutes(salida);
+  if (m1 === null || m2 === null || m2 <= m1) return 0;
+
+  const dayNum = getDayOfWeekFromDate(fecha);
+  const bloques = (cursos || [])
+    .filter((c) => Array.isArray(c.dias_semana) && c.dias_semana.includes(dayNum))
+    .map((c) => ({ s: timeToMinutes(c.hora_inicio), e: timeToMinutes(c.hora_fin) }))
+    .filter((b): b is { s: number; e: number } => b.s !== null && b.e !== null && b.e > b.s)
+    .sort((a, b) => a.s - b.s);
+
+  if (bloques.length === 0) return raw;
+
+  // Fusionar bloques solapados para nunca contar dos veces
+  const merged: { s: number; e: number }[] = [];
+  for (const b of bloques) {
+    const last = merged[merged.length - 1];
+    if (last && b.s <= last.e) {
+      last.e = Math.max(last.e, b.e);
+    } else {
+      merged.push({ ...b });
+    }
+  }
+
+  let totalMins = 0;
+  for (const b of merged) {
+    const start = Math.max(m1, b.s);
+    const end = Math.min(m2, b.e);
+    if (end > start) {
+      totalMins += end - start;
+    }
+  }
+
+  // Si ponchó completamente fuera de horario (ej. reposición otro horario), usar tiempo real
+  if (totalMins === 0) return raw;
+  return Math.round((totalMins / 60) * 100) / 100;
+}
+
 // Almacenamiento híbrido: usa tabla ponches_docentes si existe, si no fallback seguro en configuracion
 async function readAllPonches(): Promise<{ useTable: boolean; rows: PoncheRecord[] }> {
   const { data, error } = await supabase
     .from("ponches_docentes")
     .select("*")
-    .order("fecha", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("fecha", { ascending: true })
+    .order("created_at", { ascending: true });
 
   if (!error) {
     return {
@@ -164,27 +221,54 @@ export async function getPoncheDashboardData(filters?: {
 }) {
   try {
     await requireRole(ROLES_PONCHE);
-    const [maestros, store] = await Promise.all([loadMaestrosConfig(), readAllPonches()]);
+    const [maestros, store, dirRes] = await Promise.all([
+      loadMaestrosConfig(),
+      readAllPonches(),
+      supabase
+        .from("perfiles_usuarios")
+        .select("nombre")
+        .eq("rol", "director")
+        .eq("activo", true)
+        .order("nombre")
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    const directorNombre = dirRes?.data?.nombre || "Dirección Académica";
 
     const fInicio = filters?.fechaInicio || "";
     const fFin = filters?.fechaFin || "";
     const pId = filters?.profesorId || "todos";
 
-    const registros = store.rows.filter((r) => {
-      if (fInicio && r.fecha < fInicio) return false;
-      if (fFin && r.fecha > fFin) return false;
-      if (pId && pId !== "todos" && r.profesor_id !== pId) return false;
-      return true;
-    });
+    const registros = store.rows
+      .filter((r) => {
+        if (fInicio && r.fecha < fInicio) return false;
+        if (fFin && r.fecha > fFin) return false;
+        if (pId && pId !== "todos" && r.profesor_id !== pId) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const cmpFecha = a.fecha.localeCompare(b.fecha);
+        if (cmpFecha !== 0) return cmpFecha;
+        return (a.hora_entrada || "").localeCompare(b.hora_entrada || "");
+      });
 
     return {
       success: true,
       maestros,
       registros,
       hoy: getTodayRD(),
+      directorNombre,
     };
   } catch (err: any) {
-    return { success: false, maestros: [], registros: [], hoy: getTodayRD(), error: err.message };
+    return {
+      success: false,
+      maestros: [],
+      registros: [],
+      hoy: getTodayRD(),
+      directorNombre: "Dirección Académica",
+      error: err.message,
+    };
   }
 }
 
@@ -236,8 +320,14 @@ export async function registrarPoncheAction({
         };
       }
 
-      // MARCAR SALIDA
-      const horas = calcDiffHours(openToday.hora_entrada, now.hora24);
+      // MARCAR SALIDA: calcular horas base según horario asignado de la sección
+      const horas = calcScheduledHours(
+        openToday.hora_entrada,
+        now.hora24,
+        maestro.cursos,
+        openToday.fecha,
+        openToday.tipo
+      );
       const updatedObs = observaciones?.trim()
         ? `${openToday.observaciones ? openToday.observaciones + " | " : ""}${observaciones.trim()}`
         : openToday.observaciones || "OK";
@@ -426,6 +516,7 @@ export async function guardarRegistroPoncheManualAction(data: {
   fecha: string;
   hora_entrada: string | null;
   hora_salida: string | null;
+  horas_aprobadas?: number | null;
   tipo: TipoPonche;
   estado: EstadoPonche;
   minutos_tarde?: number;
@@ -434,8 +525,24 @@ export async function guardarRegistroPoncheManualAction(data: {
 }) {
   try {
     await requireRole(["admin", "director"]);
-    const store = await readAllPonches();
-    const horas = data.estado === "AUSENTE" ? 0 : calcDiffHours(data.hora_entrada, data.hora_salida);
+    const [store, maestros] = await Promise.all([readAllPonches(), loadMaestrosConfig()]);
+    const maestro = maestros.find((m) => m.id === data.profesor_id);
+    const hasOverride =
+      typeof data.horas_aprobadas === "number" &&
+      !Number.isNaN(data.horas_aprobadas) &&
+      data.horas_aprobadas >= 0;
+    const horas =
+      data.estado === "AUSENTE"
+        ? 0
+        : hasOverride
+        ? Math.round(data.horas_aprobadas! * 100) / 100
+        : calcScheduledHours(
+            data.hora_entrada,
+            data.hora_salida,
+            maestro?.cursos || [],
+            data.fecha,
+            data.tipo
+          );
 
     if (data.id) {
       if (store.useTable) {

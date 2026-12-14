@@ -24,6 +24,7 @@ interface PoncheClientProps {
   initialMaestros: MaestroPoncheConfig[];
   initialRegistros: PoncheRecord[];
   hoy: string;
+  directorNombre?: string;
 }
 
 const MESES_ES = [
@@ -38,10 +39,102 @@ function formatHoursHM(dec: number): string {
   return `${h}h ${String(m).padStart(2, "0")}m`;
 }
 
+function toMins(t?: string | null): number | null {
+  if (!t) return null;
+  const [h, m] = t.split(":").map(Number);
+  if (isNaN(h) || isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function getScheduleInfo(
+  maestros: MaestroPoncheConfig[],
+  profesorId: string,
+  fecha: string,
+  entrada: string | null | undefined,
+  salida: string | null | undefined,
+  tipo: TipoPonche
+): {
+  horarioLabel: string | null;
+  horarioHoras: number;
+  desdeInicioHastaSalidaHoras: number;
+  tiempoRealHoras: number;
+  sobranteHoras: number;
+} {
+  const m1 = toMins(entrada);
+  const m2 = toMins(salida);
+  const tiempoRealHoras =
+    m1 !== null && m2 !== null && m2 > m1 ? Math.round(((m2 - m1) / 60) * 100) / 100 : 0;
+
+  if (tiempoRealHoras <= 0) {
+    return {
+      horarioLabel: null,
+      horarioHoras: 0,
+      desdeInicioHastaSalidaHoras: 0,
+      tiempoRealHoras: 0,
+      sobranteHoras: 0,
+    };
+  }
+
+  const maestro = maestros.find((m) => m.id === profesorId);
+  const dt = new Date(`${fecha}T12:00:00`);
+  const dayNum = isNaN(dt.getTime()) ? new Date().getDay() : dt.getDay();
+  const bloques = (maestro?.cursos || [])
+    .filter((c) => Array.isArray(c.dias_semana) && c.dias_semana.includes(dayNum))
+    .map((c) => ({
+      s: toMins(c.hora_inicio),
+      e: toMins(c.hora_fin),
+      label: `${(c.hora_inicio || "").slice(0, 5)}–${(c.hora_fin || "").slice(0, 5)}`,
+    }))
+    .filter((b): b is { s: number; e: number; label: string } => b.s !== null && b.e !== null && b.e > b.s)
+    .sort((a, b) => a.s - b.s);
+
+  if (bloques.length === 0 || tipo === "WORKSHOP" || tipo === "EXTRA") {
+    return {
+      horarioLabel: bloques.length > 0 ? bloques.map((b) => b.label).join(" · ") : null,
+      horarioHoras: tiempoRealHoras,
+      desdeInicioHastaSalidaHoras: tiempoRealHoras,
+      tiempoRealHoras,
+      sobranteHoras: 0,
+    };
+  }
+
+  const merged: { s: number; e: number }[] = [];
+  for (const b of bloques) {
+    const last = merged[merged.length - 1];
+    if (last && b.s <= last.e) last.e = Math.max(last.e, b.e);
+    else merged.push({ s: b.s, e: b.e });
+  }
+
+  let baseMins = 0;
+  for (const b of merged) {
+    const start = Math.max(m1!, b.s);
+    const end = Math.min(m2!, b.e);
+    if (end > start) baseMins += end - start;
+  }
+
+  const firstStart = merged[0].s;
+  const lastEnd = merged[merged.length - 1].e;
+  const effStart = Math.max(m1!, firstStart);
+  const desdeInicioHastaSalidaHoras =
+    m2! > effStart ? Math.round(((m2! - effStart) / 60) * 100) / 100 : tiempoRealHoras;
+  const horarioHoras = baseMins > 0 ? Math.round((baseMins / 60) * 100) / 100 : tiempoRealHoras;
+  const sobranteMins = m2! > lastEnd ? m2! - lastEnd : 0;
+  const sobranteHoras = Math.round((sobranteMins / 60) * 100) / 100;
+
+  return {
+    horarioLabel: bloques.map((b) => b.label).join(" · "),
+    horarioHoras,
+    desdeInicioHastaSalidaHoras,
+    tiempoRealHoras,
+    sobranteHoras,
+  };
+}
+
 export default function PoncheClient({
   initialMaestros,
   initialRegistros,
   hoy,
+  directorNombre = "Dirección Académica",
 }: PoncheClientProps) {
   const [tab, setTab] = useState<"horas" | "estacion" | "config">("horas");
   const [maestros, setMaestros] = useState<MaestroPoncheConfig[]>(initialMaestros);
@@ -90,6 +183,7 @@ export default function PoncheClient({
     fecha: string;
     hora_entrada: string;
     hora_salida: string;
+    horas_aprobadas: string;
     tipo: TipoPonche;
     estado: EstadoPonche;
     minutos_tarde: number;
@@ -98,8 +192,9 @@ export default function PoncheClient({
     profesor_id: initialMaestros[0]?.id || "",
     profesor_nombre: initialMaestros[0]?.nombre || "",
     fecha: hoy,
-    hora_entrada: "09:00",
+    hora_entrada: "08:30",
     hora_salida: "12:00",
+    horas_aprobadas: "",
     tipo: "CLASE",
     estado: "A_TIEMPO",
     minutos_tarde: 0,
@@ -286,14 +381,20 @@ export default function PoncheClient({
     }
   };
 
-  // Registros filtrados
+  // Registros filtrados en orden cronológico ascendente (del día 1 al último día)
   const filteredRegistros = useMemo(() => {
-    return registros.filter((r) => {
-      if (fechaInicio && r.fecha < fechaInicio) return false;
-      if (fechaFin && r.fecha > fechaFin) return false;
-      if (profesorFilter !== "todos" && r.profesor_id !== profesorFilter) return false;
-      return true;
-    });
+    return registros
+      .filter((r) => {
+        if (fechaInicio && r.fecha < fechaInicio) return false;
+        if (fechaFin && r.fecha > fechaFin) return false;
+        if (profesorFilter !== "todos" && r.profesor_id !== profesorFilter) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const cmpFecha = a.fecha.localeCompare(b.fecha);
+        if (cmpFecha !== 0) return cmpFecha;
+        return (a.hora_entrada || "").localeCompare(b.hora_entrada || "");
+      });
   }, [registros, fechaInicio, fechaFin, profesorFilter]);
 
   const paginatedRegistros = useMemo(() => {
@@ -508,11 +609,22 @@ export default function PoncheClient({
     e.preventDefault();
     setSavingManual(true);
     const prof = maestros.find((m) => m.id === manualForm.profesor_id);
+    const parsedHoras =
+      manualForm.horas_aprobadas.trim() !== ""
+        ? Number(manualForm.horas_aprobadas.replace(",", "."))
+        : null;
     const res = await guardarRegistroPoncheManualAction({
-      ...manualForm,
+      id: manualForm.id,
+      profesor_id: manualForm.profesor_id,
       profesor_nombre: prof?.nombre || manualForm.profesor_nombre,
+      fecha: manualForm.fecha,
       hora_entrada: manualForm.estado === "AUSENTE" ? null : manualForm.hora_entrada,
       hora_salida: manualForm.estado === "AUSENTE" || manualForm.estado === "SIN_SALIDA" ? null : manualForm.hora_salida,
+      horas_aprobadas: parsedHoras !== null && !Number.isNaN(parsedHoras) ? parsedHoras : null,
+      tipo: manualForm.tipo,
+      estado: manualForm.estado,
+      minutos_tarde: manualForm.minutos_tarde,
+      observaciones: manualForm.observaciones,
     });
     setSavingManual(false);
     if (res.success) {
@@ -717,8 +829,9 @@ export default function PoncheClient({
                     profesor_id: maestros[0]?.id || "",
                     profesor_nombre: maestros[0]?.nombre || "",
                     fecha: hoy,
-                    hora_entrada: "09:00",
+                    hora_entrada: "08:30",
                     hora_salida: "12:00",
+                    horas_aprobadas: "",
                     tipo: "CLASE",
                     estado: "A_TIEMPO",
                     minutos_tarde: 0,
@@ -796,7 +909,7 @@ export default function PoncheClient({
                     <th className="py-3 px-3 text-center">Salida</th>
                     <th className="py-3 px-3 text-center">Horas</th>
                     <th className="py-3 px-3 text-center">Estado</th>
-                    <th className="py-3 px-4 min-w-[260px]">Observación (Director)</th>
+                    <th className="py-3 px-4 min-w-[260px]">Observación</th>
                     <th className="py-3 px-4 text-right print:hidden">Acción</th>
                   </tr>
                 </thead>
@@ -808,15 +921,56 @@ export default function PoncheClient({
                       </td>
                     </tr>
                   ) : (
-                    paginatedRegistros.map((r) => (
+                    paginatedRegistros.map((r) => {
+                      const sch = getScheduleInfo(
+                        maestros,
+                        r.profesor_id,
+                        r.fecha,
+                        r.hora_entrada,
+                        r.hora_salida,
+                        r.tipo
+                      );
+                      const extraPendiente =
+                        r.estado !== "AUSENTE" && r.hora_salida
+                          ? Math.round((sch.desdeInicioHastaSalidaHoras - (r.horas_trabajadas || 0)) * 100) / 100
+                          : 0;
+                      const openEditRow = () => {
+                        setManualForm({
+                          id: r.id,
+                          profesor_id: r.profesor_id,
+                          profesor_nombre: r.profesor_nombre,
+                          fecha: r.fecha,
+                          hora_entrada: r.hora_entrada || "08:30",
+                          hora_salida: r.hora_salida || "12:00",
+                          horas_aprobadas: r.horas_trabajadas > 0 ? String(r.horas_trabajadas) : "",
+                          tipo: r.tipo,
+                          estado: r.estado,
+                          minutos_tarde: r.minutos_tarde || 0,
+                          observaciones: r.observaciones || "",
+                        });
+                        setManualModal(true);
+                      };
+                      return (
                       <tr key={r.id} className="hover:bg-slate-50/70">
                         <td className="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">{r.fecha}</td>
                         <td className="py-3 px-4 font-bold text-slate-900">{r.profesor_nombre}</td>
                         <td className="py-3 px-4 text-slate-500">{r.nivel_materia || "Instituto"}</td>
                         <td className="py-3 px-3 text-center font-mono">{r.hora_entrada || "—"}</td>
                         <td className="py-3 px-3 text-center font-mono">{r.hora_salida || "—"}</td>
-                        <td className="py-3 px-3 text-center font-bold text-slate-900">
-                          {r.horas_trabajadas > 0 ? formatHoursHM(r.horas_trabajadas) : "—"}
+                        <td className="py-3 px-3 text-center">
+                          <span className="font-bold text-slate-900 block">
+                            {r.horas_trabajadas > 0 ? formatHoursHM(r.horas_trabajadas) : "—"}
+                          </span>
+                          {extraPendiente >= 0.25 && (
+                            <button
+                              type="button"
+                              onClick={openEditRow}
+                              className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold cursor-pointer transition"
+                              title="Hay tiempo sobrante después del horario asignado. Haz clic para aprobar o descartar horas extra."
+                            >
+                              +{formatHoursHM(extraPendiente)} extra
+                            </button>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-center whitespace-nowrap">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
@@ -882,21 +1036,7 @@ export default function PoncheClient({
                         <td className="py-3 px-4 text-right whitespace-nowrap print:hidden">
                           <button
                             type="button"
-                            onClick={() => {
-                              setManualForm({
-                                id: r.id,
-                                profesor_id: r.profesor_id,
-                                profesor_nombre: r.profesor_nombre,
-                                fecha: r.fecha,
-                                hora_entrada: r.hora_entrada || "09:00",
-                                hora_salida: r.hora_salida || "12:00",
-                                tipo: r.tipo,
-                                estado: r.estado,
-                                minutos_tarde: r.minutos_tarde || 0,
-                                observaciones: r.observaciones || "",
-                              });
-                              setManualModal(true);
-                            }}
+                            onClick={openEditRow}
                             className="text-slate-600 hover:text-[#990000] font-bold mr-2 cursor-pointer"
                           >
                             Editar
@@ -915,7 +1055,8 @@ export default function PoncheClient({
                           </button>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1046,11 +1187,14 @@ export default function PoncheClient({
                         <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Salida</th>
                         <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Horas</th>
                         <th className="py-1.5 px-1.5 text-center border-r border-slate-300">Estado</th>
-                        <th className="py-1.5 px-2">Observación (Director)</th>
+                        <th className="py-1.5 px-2 text-center">Observación</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-300">
-                      {rep.registros.map((r, rIdx) => (
+                      {rep.registros.map((r, rIdx) => {
+                        const obsText = `${r.tipo !== "CLASE" ? `[${r.tipo}] ` : ""}${r.observaciones || "—"}`.trim();
+                        const isShortCentered = obsText.toUpperCase() === "OK" || obsText === "—";
+                        return (
                         <tr key={r.id} className={`break-inside-avoid ${rIdx % 2 === 1 ? "bg-slate-50/60" : ""}`}>
                           <td className="py-1 px-2 font-mono font-bold border-r border-slate-300 whitespace-nowrap">{r.fecha}</td>
                           <td className="py-1 px-2 border-r border-slate-300">{r.nivel_materia || "Instituto"}</td>
@@ -1064,11 +1208,12 @@ export default function PoncheClient({
                              r.estado === "TARDE" ? `Tarde ${r.minutos_tarde}m` :
                              r.estado === "AUSENTE" ? "Ausente" : "Sin salida"}
                           </td>
-                          <td className="py-1 px-2">
-                            {r.tipo !== "CLASE" ? `[${r.tipo}] ` : ""}{r.observaciones || "—"}
+                          <td className={`py-1 px-2 ${isShortCentered ? "text-center font-bold" : "text-left"}`}>
+                            {obsText}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
 
@@ -1093,14 +1238,16 @@ export default function PoncheClient({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-12 pt-4 text-center text-[11px]">
+                    <div className="grid grid-cols-2 gap-12 pt-6 text-center text-[11px]">
                       <div>
                         <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Elaborado por</div>
-                        <p className="text-slate-500 text-[10px]">Nombre y firma</p>
+                        <p className="text-slate-900 font-bold text-[11px] mt-0.5">{rep.profesorNombre}</p>
+                        <p className="text-slate-500 text-[9px]">Docente · Firma</p>
                       </div>
                       <div>
                         <div className="border-t border-slate-800 pt-1.5 font-bold uppercase">Revisado / Autorizado</div>
-                        <p className="text-slate-500 text-[10px]">Dirección o administración</p>
+                        <p className="text-slate-900 font-bold text-[11px] mt-0.5">{directorNombre}</p>
+                        <p className="text-slate-500 text-[9px]">Dirección · Firma</p>
                       </div>
                     </div>
                   </div>
@@ -1540,26 +1687,123 @@ export default function PoncheClient({
             </div>
 
             {manualForm.estado !== "AUSENTE" && (
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Hora Entrada</label>
-                  <input
-                    type="time"
-                    value={manualForm.hora_entrada}
-                    onChange={(e) => setManualForm({ ...manualForm, hora_entrada: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
-                  />
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Hora Entrada</label>
+                    <input
+                      type="time"
+                      value={manualForm.hora_entrada}
+                      onChange={(e) => setManualForm({ ...manualForm, hora_entrada: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Hora Salida</label>
+                    <input
+                      type="time"
+                      value={manualForm.hora_salida}
+                      onChange={(e) => setManualForm({ ...manualForm, hora_salida: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Hora Salida</label>
-                  <input
-                    type="time"
-                    value={manualForm.hora_salida}
-                    onChange={(e) => setManualForm({ ...manualForm, hora_salida: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
-                  />
-                </div>
-              </div>
+
+                {manualForm.estado !== "SIN_SALIDA" && (() => {
+                  const info = getScheduleInfo(
+                    maestros,
+                    manualForm.profesor_id,
+                    manualForm.fecha,
+                    manualForm.hora_entrada,
+                    manualForm.hora_salida,
+                    manualForm.tipo
+                  );
+                  return (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                        <span>
+                          Horario sección:{" "}
+                          <strong className="text-slate-900">
+                            {info.horarioLabel ? `${info.horarioLabel} (${formatHoursHM(info.horarioHoras)})` : "Sin horario asignado"}
+                          </strong>
+                        </span>
+                        {info.sobranteHoras >= 0.25 && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
+                            +{formatHoursHM(info.sobranteHoras)} sobrante
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Horas aprobadas para pago (ej. 3.5 = 3h 30m)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0"
+                          value={manualForm.horas_aprobadas}
+                          onChange={(e) => setManualForm({ ...manualForm, horas_aprobadas: e.target.value })}
+                          placeholder={`Automático por horario (${info.horarioHoras}h)`}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-900"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setManualForm({ ...manualForm, horas_aprobadas: String(info.horarioHoras) })}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer"
+                        >
+                          Solo horario ({formatHoursHM(info.horarioHoras)})
+                        </button>
+                        {info.sobranteHoras >= 0.5 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setManualForm({
+                                ...manualForm,
+                                horas_aprobadas: String(Math.round((info.horarioHoras + 1) * 100) / 100),
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-[11px] font-bold text-amber-800 cursor-pointer"
+                          >
+                            +1h extra
+                          </button>
+                        )}
+                        {info.sobranteHoras >= 1.5 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setManualForm({
+                                ...manualForm,
+                                horas_aprobadas: String(Math.round((info.horarioHoras + 2) * 100) / 100),
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-[11px] font-bold text-amber-800 cursor-pointer"
+                          >
+                            +2h extra
+                          </button>
+                        )}
+                        {info.sobranteHoras >= 0.25 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setManualForm({
+                                ...manualForm,
+                                horas_aprobadas: String(info.desdeInicioHastaSalidaHoras),
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-bold text-emerald-800 cursor-pointer"
+                          >
+                            Aprobar todo ({formatHoursHM(info.desdeInicioHastaSalidaHoras)})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
             )}
 
             <div className="grid grid-cols-2 gap-3">

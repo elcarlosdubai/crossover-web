@@ -12,6 +12,7 @@ export default async function PonchePage() {
       initialMaestros={initialData.maestros || []}
       initialRegistros={initialData.registros || []}
       hoy={initialData.hoy}
+      directorNombre={initialData.directorNombre || "Dirección Académica"}
     />
   );
 }
