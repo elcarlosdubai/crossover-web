@@ -5,6 +5,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { pushDataLayerEvent } from "@/lib/analytics";
+import {
+  captureAndGetUtm,
+  getWhatsAppMessageForUtm,
+  resolveLeadOrigin,
+  UtmParams,
+} from "@/lib/utm";
 
 type CategoryId = "instituto" | "informatica" | "colegio" | "deportes" | "infotep";
 
@@ -513,9 +519,13 @@ function MobileLinkHubContent() {
   const [exito, setExito] = useState(false);
   const [websiteHp, setWebsiteHp] = useState("");
   const [formLoadedAt, setFormLoadedAt] = useState<number>(() => Date.now());
+  const [utm, setUtm] = useState<UtmParams>({});
 
-  // Auto-selección reactiva infalible por useSearchParams (Next.js Navigation)
+  // Auto-selección reactiva infalible por useSearchParams (Next.js Navigation) + captura de UTMs
   useEffect(() => {
+    const capturedUtm = captureAndGetUtm(searchParams.toString());
+    setUtm(capturedUtm);
+
     const catParam = searchParams.get("cat") as CategoryId | null;
     const cursoParam = searchParams.get("curso");
 
@@ -544,9 +554,49 @@ function MobileLinkHubContent() {
       if (foundCat) {
         setSelectedCat(catParam);
         setView("courses");
+        return;
+      }
+    }
+
+    // Pre-selección inteligente desde anuncios de Inglés (ej: YouTube Ads / utm_campaign=ingles_sdo)
+    const isInglesUtm =
+      capturedUtm.utm_campaign === "ingles_sdo" ||
+      Boolean(capturedUtm.utm_content && capturedUtm.utm_content.includes("ingles"));
+
+    if (isInglesUtm) {
+      const institutoCat = CATEGORIES.find((c) => c.id === "instituto");
+      if (institutoCat) {
+        if (capturedUtm.utm_content === "ingles_adolescentes") {
+          const teens = institutoCat.courses.find((c) => c.id === "ing-teens");
+          if (teens) {
+            setSelectedCat("instituto");
+            setSelectedCourse(teens);
+            setSelectedSchedule(teens.schedules[0] || "");
+            setView("detail");
+            return;
+          }
+        }
+        if (capturedUtm.utm_content === "ingles_adultos") {
+          const adultos = institutoCat.courses.find((c) => c.id === "ing-adultos");
+          if (adultos) {
+            setSelectedCat("instituto");
+            setSelectedCourse(adultos);
+            setSelectedSchedule(adultos.schedules[0] || "");
+            setView("detail");
+            return;
+          }
+        }
+        setSelectedCat("instituto");
+        setView("courses");
       }
     }
   }, [searchParams]);
+
+  const waMessage = getWhatsAppMessageForUtm(
+    utm,
+    "Hola Crossover, tengo una pregunta general sobre los programas"
+  );
+  const waHref = `https://wa.me/18099220880?text=${encodeURIComponent(waMessage)}`;
 
   const activeCategoryData = CATEGORIES.find((c) => c.id === selectedCat);
 
@@ -597,6 +647,7 @@ function MobileLinkHubContent() {
     setEnviando(true);
 
     try {
+      const leadOrigin = resolveLeadOrigin(utm, "instagram_bio");
       const payload = {
         nombre: nombre.trim(),
         apellidos: apellidos.trim(),
@@ -606,6 +657,7 @@ function MobileLinkHubContent() {
         curso: selectedCourse?.name || "",
         horario: selectedSchedule || "",
         tipo: intentType,
+        origen: leadOrigin,
         fecha: new Date().toISOString(),
         website_url_hp: websiteHp,
         form_loaded_at: formLoadedAt,
@@ -623,11 +675,14 @@ function MobileLinkHubContent() {
 
       pushDataLayerEvent("generate_lead", {
         click_location: "link_hub_form",
-        lead_source: "link",
+        lead_source: leadOrigin,
         lead_area: activeCategoryData?.title || selectedCat || "general",
         lead_curso: selectedCourse?.name || "General",
         lead_horario: selectedSchedule || "",
         lead_intent: intentType,
+        utm_source: utm.utm_source,
+        utm_campaign: utm.utm_campaign,
+        utm_content: utm.utm_content,
         button_label:
           intentType === "inscribirme"
             ? "Confirmar Pre-Inscripción"
@@ -726,14 +781,16 @@ function MobileLinkHubContent() {
               {/* Botón directo a Recepción */}
               <div className="pt-3 border-t border-gray-100 mt-3">
                 <a
-                  href="https://wa.me/18099220880?text=Hola%20Crossover,%20tengo%20una%20pregunta%20general%20sobre%20los%20programas"
+                  href={waHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() =>
                     pushDataLayerEvent("whatsapp_click", {
                       click_location: "link_hub",
                       button_label: "¿Dudas? Hablar directo con Recepción",
-                      lead_curso: selectedCourse?.name || "General",
+                      lead_curso: selectedCourse?.name || utm.utm_content || "General",
+                      utm_source: utm.utm_source,
+                      utm_content: utm.utm_content,
                     })
                   }
                   className="w-full py-3 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-xs"
@@ -781,6 +838,27 @@ function MobileLinkHubContent() {
                   </span>
                 </button>
               ))}
+
+              <div className="pt-3 border-t border-gray-100 mt-3">
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    pushDataLayerEvent("whatsapp_click", {
+                      click_location: "link_hub_courses",
+                      button_label: "Preguntar por WhatsApp",
+                      lead_curso: activeCategoryData?.title || utm.utm_content || "General",
+                      utm_source: utm.utm_source,
+                      utm_content: utm.utm_content,
+                    })
+                  }
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-xs"
+                >
+                  <span className="material-symbols-outlined text-base text-emerald-600">chat</span>
+                  ¿Prefieres preguntar por WhatsApp?
+                </a>
+              </div>
             </div>
           )}
 
@@ -967,6 +1045,25 @@ function MobileLinkHubContent() {
                       <span className="material-symbols-outlined text-lg text-emerald-600">chat</span>
                       <span>Solo tengo dudas / Pedir información</span>
                     </button>
+
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        pushDataLayerEvent("whatsapp_click", {
+                          click_location: "link_hub_detail",
+                          button_label: "Hablar directo por WhatsApp",
+                          lead_curso: selectedCourse.name,
+                          utm_source: utm.utm_source,
+                          utm_content: utm.utm_content,
+                        })
+                      }
+                      className="w-full py-2.5 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-base text-emerald-600">chat</span>
+                      <span>¿Prefieres escribir directo por WhatsApp?</span>
+                    </a>
                   </div>
                 </>
               )}

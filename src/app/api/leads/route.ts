@@ -42,6 +42,7 @@ export async function POST(req: Request) {
       curso,
       horario,
       tipo,
+      origen,
       website_url_hp,
       form_loaded_at,
     } = body;
@@ -87,6 +88,11 @@ export async function POST(req: Request) {
       );
     }
 
+    const safeOrigen =
+      typeof origen === "string"
+        ? origen.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 60) || "instagram_bio"
+        : "instagram_bio";
+
     const payload = {
       nombres_aspirante: nombre.trim(),
       apellidos_aspirante: (apellidos || "").trim(),
@@ -97,7 +103,7 @@ export async function POST(req: Request) {
       curso_solicitado: curso.trim(),
       horario: horario ? horario.trim() : null,
       estado: "NUEVA",
-      origen: "instagram_bio",
+      origen: safeOrigen,
       notas_internas: tipo === "pedir_info" ? "Solicitó información previa" : "Pre-inscripción directa",
     };
 

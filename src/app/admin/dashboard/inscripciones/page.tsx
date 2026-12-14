@@ -10,6 +10,33 @@ import {
 import CuadernoInscripciones from "@/components/dashboard/CuadernoInscripciones";
 import { getTodayRD } from "@/lib/dateRD";
 
+function formatOrigenBadge(raw?: string | null): { label: string; className: string; canal: "YOUTUBE" | "INSTAGRAM" | "WEB" } {
+  const val = (raw || "web").toLowerCase().trim();
+  if (val.startsWith("youtube")) {
+    let label = "YouTube Ads";
+    if (val.includes("ninos")) label = "YouTube · Niños";
+    else if (val.includes("adolescentes")) label = "YouTube · Teens";
+    else if (val.includes("adultos")) label = "YouTube · Adultos";
+    return {
+      label,
+      className: "bg-red-50 text-[#990000] border-red-200",
+      canal: "YOUTUBE",
+    };
+  }
+  if (val.includes("instagram")) {
+    return {
+      label: "Instagram",
+      className: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200",
+      canal: "INSTAGRAM",
+    };
+  }
+  return {
+    label: val === "web" ? "Web" : val.replace(/_/g, " "),
+    className: "bg-slate-100 text-slate-700 border-slate-200",
+    canal: "WEB",
+  };
+}
+
 export default function InscripcionesAdmin() {
   const [vistaTab, setVistaTab] = useState<"pre" | "cuaderno" | "familias">("pre");
   const [leads, setLeads] = useState<Preinscripcion[]>([]);
@@ -17,6 +44,7 @@ export default function InscripcionesAdmin() {
   const [search, setSearch] = useState("");
   const [filtroArea, setFiltroArea] = useState("TODAS");
   const [filtroEstado, setFiltroEstado] = useState("TODOS");
+  const [filtroOrigen, setFiltroOrigen] = useState<"TODOS" | "YOUTUBE" | "INSTAGRAM" | "WEB">("TODOS");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   // Estados de paginación
@@ -37,7 +65,7 @@ export default function InscripcionesAdmin() {
   // Al filtrar o buscar, reiniciar a la página 1
   useEffect(() => {
     setPaginaActual(1);
-  }, [search, filtroArea, filtroEstado, itemsPorPagina]);
+  }, [search, filtroArea, filtroEstado, filtroOrigen, itemsPorPagina]);
 
   const handleCambiarEstado = async (id: string, nuevoEstado: string) => {
     setUpdatingId(id);
@@ -75,9 +103,12 @@ export default function InscripcionesAdmin() {
       const matchEstado =
         filtroEstado === "TODOS" || item.estado === filtroEstado;
 
-      return matchSearch && matchArea && matchEstado;
+      const matchOrigen =
+        filtroOrigen === "TODOS" || formatOrigenBadge(item.origen).canal === filtroOrigen;
+
+      return matchSearch && matchArea && matchEstado && matchOrigen;
     });
-  }, [leads, search, filtroArea, filtroEstado]);
+  }, [leads, search, filtroArea, filtroEstado, filtroOrigen]);
 
   // Cálculo de Paginación
   const totalPaginas = Math.ceil(leadsFiltrados.length / itemsPorPagina) || 1;
@@ -96,11 +127,12 @@ export default function InscripcionesAdmin() {
       "Área",
       "Curso",
       "Horario",
+      "Origen",
       "Estado",
       "Notas"
     ];
     const rows = leadsFiltrados.map((l) => [
-      new Date(l.created_at).toLocaleDateString("es-DO"),
+      new Date(l.created_at).toLocaleString("es-DO", { timeZone: "America/Santo_Domingo" }),
       l.nombres_aspirante,
       l.apellidos_aspirante,
       l.telefono_tutor,
@@ -108,6 +140,7 @@ export default function InscripcionesAdmin() {
       l.area || "",
       `"${l.curso_solicitado.replace(/"/g, '""')}"`,
       `"${(l.horario || "").replace(/"/g, '""')}"`,
+      formatOrigenBadge(l.origen).label,
       l.estado,
       `"${(l.notas_internas || "").replace(/"/g, '""')}"`
     ]);
@@ -214,7 +247,18 @@ export default function InscripcionesAdmin() {
           />
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={filtroOrigen}
+            onChange={(e) => setFiltroOrigen(e.target.value as "TODOS" | "YOUTUBE" | "INSTAGRAM" | "WEB")}
+            className="bg-gray-50 border border-gray-200 rounded-xl py-2.5 px-3 text-xs md:text-sm font-bold text-gray-700 focus:outline-none focus:border-[#990000] cursor-pointer"
+          >
+            <option value="TODOS">Todos los Canales</option>
+            <option value="YOUTUBE">YouTube Ads</option>
+            <option value="INSTAGRAM">Instagram</option>
+            <option value="WEB">Web</option>
+          </select>
+
           <select
             value={filtroArea}
             onChange={(e) => setFiltroArea(e.target.value)}
@@ -248,30 +292,33 @@ export default function InscripcionesAdmin() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50/80 border-b border-gray-200/80">
-                <th className="py-3.5 px-5 text-[11px] font-black text-gray-400 uppercase tracking-wider">
-                  Fecha
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                  Fecha (RD)
                 </th>
-                <th className="py-3.5 px-5 text-[11px] font-black text-gray-400 uppercase tracking-wider">
-                  Estudiante / Prospecto
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                  Prospecto
                 </th>
-                <th className="py-3.5 px-5 text-[11px] font-black text-gray-400 uppercase tracking-wider">
-                  Programa & Horario
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                  Programa &amp; Horario
                 </th>
-                <th className="py-3.5 px-5 text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                  Origen
+                </th>
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider">
                   Contacto
                 </th>
-                <th className="py-3.5 px-5 text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider">
                   Estado
                 </th>
-                <th className="py-3.5 px-5 text-[11px] font-black text-gray-400 uppercase tracking-wider text-right">
-                  Acciones Rápidas
+                <th className="py-3.5 px-4 text-[11px] font-black text-gray-400 uppercase tracking-wider text-right">
+                  Acciones
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 text-xs md:text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-gray-500 font-medium">
+                  <td colSpan={7} className="py-12 text-center text-gray-500 font-medium">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <span className="material-symbols-outlined text-3xl text-[#990000] animate-spin">
                         progress_activity
@@ -282,7 +329,7 @@ export default function InscripcionesAdmin() {
                 </tr>
               ) : leadsFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-gray-400 font-medium">
+                  <td colSpan={7} className="py-12 text-center text-gray-400 font-medium">
                     <span className="material-symbols-outlined text-3xl mb-1 text-gray-300 block">
                       inbox
                     </span>
@@ -294,59 +341,71 @@ export default function InscripcionesAdmin() {
                   const phoneDigits = item.telefono_tutor.replace(/\D/g, "");
                   const whatsappMsg = `Hola ${item.nombres_aspirante}, le escribimos de Centro Educativo Crossover respecto a su pre-inscripción para el curso ${item.curso_solicitado}.`;
                   const whatsappUrl = `https://wa.me/1${phoneDigits}?text=${encodeURIComponent(whatsappMsg)}`;
+                  const origenBadge = formatOrigenBadge(item.origen);
+                  const createdDate = new Date(item.created_at);
+                  const fechaDia = createdDate.toLocaleDateString("es-DO", {
+                    timeZone: "America/Santo_Domingo",
+                    day: "2-digit",
+                    month: "short",
+                  });
+                  const fechaHora = createdDate.toLocaleTimeString("es-DO", {
+                    timeZone: "America/Santo_Domingo",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: true,
+                  });
 
                   return (
                     <tr key={item.id} className="hover:bg-gray-50/70 transition-colors">
-                      {/* FECHA */}
-                      <td className="py-3.5 px-5 text-gray-500 font-medium whitespace-nowrap text-xs">
-                        {new Date(item.created_at).toLocaleDateString("es-DO", {
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit"
-                        })}
+                      {/* FECHA RD */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <p className="font-bold text-slate-800 text-xs leading-tight">{fechaDia}</p>
+                        <p className="text-[11px] text-slate-400 font-medium mt-0.5">{fechaHora}</p>
                       </td>
 
                       {/* PROSPECTO */}
-                      <td className="py-3.5 px-5">
-                        <p className="font-bold text-gray-900 leading-tight">
+                      <td className="py-3.5 px-4">
+                        <p className="font-bold text-slate-900 leading-tight">
                           {item.nombres_aspirante} {item.apellidos_aspirante}
                         </p>
                         {item.notas_internas && (
-                          <p className="text-[11px] text-gray-400 mt-0.5 italic">
+                          <p className="text-[11px] text-slate-400 mt-0.5">
                             {item.notas_internas}
                           </p>
                         )}
                       </td>
 
                       {/* PROGRAMA Y HORARIO */}
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-1.5 mb-1">
+                      <td className="py-3.5 px-4">
+                        <p className="font-bold text-slate-900 text-xs md:text-sm leading-snug">
+                          {item.curso_solicitado}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           {item.area && (
-                            <span className="inline-block bg-gray-100 text-gray-700 text-[10px] font-black px-2 py-0.5 rounded-md uppercase">
+                            <span className="inline-block bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
                               {item.area}
                             </span>
                           )}
-                          <span className="text-[10px] text-gray-400 font-mono">
-                            {item.origen || "web"}
-                          </span>
+                          {item.horario && (
+                            <span className="text-[11px] text-slate-500 font-medium">
+                              · {item.horario}
+                            </span>
+                          )}
                         </div>
-                        <p className="font-bold text-gray-900 text-xs md:text-sm leading-snug">
-                          {item.curso_solicitado}
-                        </p>
-                        {item.horario && (
-                          <p className="text-xs text-[#990000] font-medium flex items-center gap-1 mt-0.5">
-                            <span className="material-symbols-outlined text-[13px]">schedule</span>
-                            {item.horario}
-                          </p>
-                        )}
+                      </td>
+
+                      {/* ORIGEN / CANAL */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${origenBadge.className}`}>
+                          {origenBadge.label}
+                        </span>
                       </td>
 
                       {/* CONTACTO */}
-                      <td className="py-3.5 px-5">
-                        <p className="font-black text-gray-900">{item.telefono_tutor}</p>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <p className="font-mono font-bold text-slate-900 text-xs">{item.telefono_tutor}</p>
                         {item.email_tutor && (
-                          <p className="text-xs text-gray-500 font-medium">{item.email_tutor}</p>
+                          <p className="text-[11px] text-slate-500 font-medium mt-0.5">{item.email_tutor}</p>
                         )}
                       </td>
 
