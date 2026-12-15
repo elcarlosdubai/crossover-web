@@ -13,7 +13,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 const ROLES_ALL = ["admin", "director", "profesor"];
 const ROLES_DIR = ["admin", "director"];
 
-export const BUCKET_PLANIFICACIONES = "planificaciones-docentes";
+const BUCKET_PLANIFICACIONES = "planificaciones-docentes";
 const KEY_PLANIFICACIONES = "planificaciones_docentes_v1";
 const KEY_CIERRES = "proyectos_cierre_v1";
 

@@ -2,7 +2,9 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireRole, authErrorResponse } from "@/utils/supabase/server";
-import { BUCKET_PLANIFICACIONES, PlanificacionRecord } from "@/app/actions/planificacion";
+import type { PlanificacionRecord } from "@/app/actions/planificacion";
+
+const BUCKET_PLANIFICACIONES = "planificaciones-docentes";
 
 const MAX_PDF_BYTES = 4 * 1024 * 1024; // 4 MB (seguro para Vercel + Storage)
 const KEY_PLANIFICACIONES = "planificaciones_docentes_v1";
