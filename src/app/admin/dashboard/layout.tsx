@@ -333,6 +333,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {renderNavItem("/admin/dashboard/maestros", "Cuerpo Docente", "badge")}
               {renderNavItem("/admin/dashboard/asistencia", "Auditoría Asistencias", "fact_check")}
               {renderNavItem("/admin/dashboard/calificaciones?tab=calificaciones", "Sábana Calificaciones", "assignment")}
+              {renderNavItem("/admin/dashboard/planificacion", "Planificación & Cierre", "description")}
               {renderNavItem("/admin/dashboard/ponche", "Ponche", "schedule")}
             </div>
           )}
@@ -367,6 +368,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 <span className="material-symbols-outlined text-[19px]">assignment</span>
                 <span>Calificaciones</span>
               </Link>
+              {renderNavItem("/admin/dashboard/planificacion", "Planificación & Cierre", "description")}
             </div>
           )}
 
@@ -447,6 +449,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               </button>
             )}
             <Image src="/rojo.png" alt="Crossover" width={95} height={32} className="object-contain" />
+            {userRole === "profesor" && (
+              <nav className="flex items-center gap-1 ml-2 sm:ml-4 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                <Link
+                  href="/admin/dashboard"
+                  className={`px-3 py-1 rounded-lg transition ${
+                    pathname === "/admin/dashboard"
+                      ? "bg-white text-[#990000] shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Mi Aula
+                </Link>
+                <Link
+                  href="/admin/dashboard/planificacion"
+                  className={`px-3 py-1 rounded-lg transition ${
+                    pathname.startsWith("/admin/dashboard/planificacion")
+                      ? "bg-white text-[#990000] shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Planificación &amp; Cierre
+                </Link>
+              </nav>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button
