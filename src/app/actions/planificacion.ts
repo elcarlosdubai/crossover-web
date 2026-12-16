@@ -16,8 +16,41 @@ const ROLES_DIR = ["admin", "director"];
 const BUCKET_PLANIFICACIONES = "planificaciones-docentes";
 const KEY_PLANIFICACIONES = "planificaciones_docentes_v1";
 const KEY_CIERRES = "proyectos_cierre_v1";
+const KEY_EVALUACIONES = "evaluaciones_docentes_v1";
 
 export type EstadoPlanificacion = "PENDIENTE" | "REQUIERE_AJUSTES" | "APROBADA";
+
+export interface EvaluacionDocenteRecord {
+  id: string;
+  profesor_id: string;
+  profesor_nombre: string;
+  curso_nombre: string;
+  trimestre: string;
+  c1_tiempo: number; // 10
+  c2_asistencia: number; // 10
+  c3_uniforme: number; // 10
+  c4_comunicacion: number; // 10
+  c5_trabajos: number; // 5
+  c6_disciplina: number; // 10
+  c7_posicion: number; // 5
+  c8_entregas: number; // 10
+  c9_retencion: number; // 20
+  c10_programa_tec: number; // 10
+  total_100: number;
+  observaciones: string | null;
+  director_nombre: string;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface DocenteSimple {
+  id: string;
+  nombre: string;
+  cursosTexto: string;
+  activos: number;
+  retirados: number;
+  tienePlanificacion: boolean;
+}
 
 export interface PlanificacionRecord {
   id: string;
@@ -132,11 +165,15 @@ export async function getPlanificacionDashboardData() {
       cursosQuery = cursosQuery.eq("profesor_id", perfil.id);
     }
 
-    const [{ data: cursosRaw }, { data: estRaw }, planificacionesAll, cierresAll] = await Promise.all([
+    const [{ data: cursosRaw }, { data: estRaw }, { data: profsRaw }, planificacionesAll, cierresAll, evaluacionesAll] = await Promise.all([
       cursosQuery,
       supabase.from("estudiantes").select("curso_id, estado"),
+      isDirector
+        ? supabase.from("perfiles_usuarios").select("id, nombre").eq("rol", "profesor").eq("activo", true).order("nombre")
+        : Promise.resolve({ data: [] as any[] }),
       readConfigList<PlanificacionRecord>(KEY_PLANIFICACIONES),
       readConfigList<ProyectoCierreRecord>(KEY_CIERRES),
+      isDirector ? readConfigList<EvaluacionDocenteRecord>(KEY_EVALUACIONES) : Promise.resolve([] as EvaluacionDocenteRecord[]),
     ]);
 
     const countMap = new Map<string, { activos: number; retirados: number }>();
@@ -187,13 +224,31 @@ export async function getPlanificacionDashboardData() {
       })
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
+    const docentes: DocenteSimple[] = isDirector
+      ? (profsRaw || []).map((p: any) => {
+          const susCursos = cursos.filter((c) => c.profesor_id === p.id);
+          return {
+            id: p.id,
+            nombre: p.nombre,
+            cursosTexto: susCursos.map((c) => c.nombre).join(" / ") || "Instituto",
+            activos: susCursos.reduce((acc, c) => acc + c.activos, 0),
+            retirados: susCursos.reduce((acc, c) => acc + c.retirados, 0),
+            tienePlanificacion: planificacionesAll.some((pl) => pl.profesor_id === p.id),
+          };
+        })
+      : [];
+
+    const evaluaciones = [...evaluacionesAll].sort((a, b) => b.total_100 - a.total_100);
+
     return {
       success: true,
       perfil,
       isDirector,
       cursos,
+      docentes,
       planificaciones,
       cierres,
+      evaluaciones,
       hoy: getTodayRD(),
     };
   } catch (err: any) {
@@ -202,8 +257,10 @@ export async function getPlanificacionDashboardData() {
       perfil: null,
       isDirector: false,
       cursos: [] as CursoPlanificacionInfo[],
+      docentes: [] as DocenteSimple[],
       planificaciones: [] as PlanificacionRecord[],
       cierres: [] as ProyectoCierreRecord[],
+      evaluaciones: [] as EvaluacionDocenteRecord[],
       hoy: getTodayRD(),
       error: err.message || "Error cargando módulo de planificación.",
     };
@@ -423,5 +480,121 @@ export async function eliminarProyectoCierreAction(id: string) {
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message || "Error eliminando proyecto de cierre." };
+  }
+}
+
+function clampPts(val: number, max: number): number {
+  const n = Number(val);
+  if (Number.isNaN(n) || n < 0) return 0;
+  return Math.min(max, Math.round(n * 10) / 10);
+}
+
+export async function guardarEvaluacionDocenteAction(data: {
+  id?: string;
+  profesor_id: string;
+  profesor_nombre: string;
+  curso_nombre: string;
+  trimestre: string;
+  c1_tiempo: number;
+  c2_asistencia: number;
+  c3_uniforme: number;
+  c4_comunicacion: number;
+  c5_trabajos: number;
+  c6_disciplina: number;
+  c7_posicion: number;
+  c8_entregas: number;
+  c9_retencion: number;
+  c10_programa_tec: number;
+  observaciones?: string;
+}) {
+  try {
+    const { perfil } = await requireRole(ROLES_DIR);
+    const list = await readConfigList<EvaluacionDocenteRecord>(KEY_EVALUACIONES);
+
+    const c1 = clampPts(data.c1_tiempo, 10);
+    const c2 = clampPts(data.c2_asistencia, 10);
+    const c3 = clampPts(data.c3_uniforme, 10);
+    const c4 = clampPts(data.c4_comunicacion, 10);
+    const c5 = clampPts(data.c5_trabajos, 5);
+    const c6 = clampPts(data.c6_disciplina, 10);
+    const c7 = clampPts(data.c7_posicion, 5);
+    const c8 = clampPts(data.c8_entregas, 10);
+    const c9 = clampPts(data.c9_retencion, 20);
+    const c10 = clampPts(data.c10_programa_tec, 10);
+    const total = Math.round((c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9 + c10) * 10) / 10;
+    const nowIso = new Date().toISOString();
+
+    if (data.id) {
+      const updated = list.map((ev) =>
+        ev.id === data.id
+          ? {
+              ...ev,
+              profesor_id: data.profesor_id,
+              profesor_nombre: data.profesor_nombre.trim(),
+              curso_nombre: data.curso_nombre.trim(),
+              trimestre: data.trimestre.trim(),
+              c1_tiempo: c1,
+              c2_asistencia: c2,
+              c3_uniforme: c3,
+              c4_comunicacion: c4,
+              c5_trabajos: c5,
+              c6_disciplina: c6,
+              c7_posicion: c7,
+              c8_entregas: c8,
+              c9_retencion: c9,
+              c10_programa_tec: c10,
+              total_100: total,
+              observaciones: data.observaciones?.trim() || null,
+              director_nombre: perfil.nombre,
+              updated_at: nowIso,
+            }
+          : ev
+      );
+      await writeConfigList(KEY_EVALUACIONES, updated);
+    } else {
+      const rec: EvaluacionDocenteRecord = {
+        id: crypto.randomUUID(),
+        profesor_id: data.profesor_id,
+        profesor_nombre: data.profesor_nombre.trim(),
+        curso_nombre: data.curso_nombre.trim() || "Instituto",
+        trimestre: data.trimestre.trim() || "Oct - Dic 2026",
+        c1_tiempo: c1,
+        c2_asistencia: c2,
+        c3_uniforme: c3,
+        c4_comunicacion: c4,
+        c5_trabajos: c5,
+        c6_disciplina: c6,
+        c7_posicion: c7,
+        c8_entregas: c8,
+        c9_retencion: c9,
+        c10_programa_tec: c10,
+        total_100: total,
+        observaciones: data.observaciones?.trim() || null,
+        director_nombre: perfil.nombre,
+        updated_at: nowIso,
+        created_at: nowIso,
+      };
+      await writeConfigList(KEY_EVALUACIONES, [rec, ...list]);
+    }
+
+    revalidatePath("/admin/dashboard/planificacion");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Error guardando evaluación docente." };
+  }
+}
+
+export async function eliminarEvaluacionDocenteAction(id: string) {
+  try {
+    await requireRole(ROLES_DIR);
+    const list = await readConfigList<EvaluacionDocenteRecord>(KEY_EVALUACIONES);
+    await writeConfigList(
+      KEY_EVALUACIONES,
+      list.filter((e) => e.id !== id)
+    );
+    revalidatePath("/admin/dashboard/planificacion");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Error eliminando evaluación." };
   }
 }

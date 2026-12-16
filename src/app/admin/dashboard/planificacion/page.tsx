@@ -10,8 +10,10 @@ export default async function PlanificacionPage() {
   return (
     <PlanificacionClient
       initialCursos={initialData.cursos || []}
+      initialDocentes={initialData.docentes || []}
       initialPlanificaciones={initialData.planificaciones || []}
       initialCierres={initialData.cierres || []}
+      initialEvaluaciones={initialData.evaluaciones || []}
       isDirector={Boolean(initialData.isDirector)}
       hoy={initialData.hoy}
       perfilNombre={initialData.perfil?.nombre || ""}

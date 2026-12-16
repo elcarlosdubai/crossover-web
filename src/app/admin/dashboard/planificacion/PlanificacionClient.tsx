@@ -3,12 +3,16 @@
 import React, { useMemo, useState } from "react";
 import {
   CursoPlanificacionInfo,
+  DocenteSimple,
   EstadoPlanificacion,
+  EvaluacionDocenteRecord,
   PlanificacionRecord,
   ProyectoCierreRecord,
+  eliminarEvaluacionDocenteAction,
   eliminarPlanificacionAction,
   eliminarProyectoCierreAction,
   getPlanificacionDashboardData,
+  guardarEvaluacionDocenteAction,
   guardarProyectoCierreAction,
   obtenerUrlPdfPlanificacionAction,
   revisarPlanificacionAction,
@@ -16,12 +20,27 @@ import {
 
 interface Props {
   initialCursos: CursoPlanificacionInfo[];
+  initialDocentes: DocenteSimple[];
   initialPlanificaciones: PlanificacionRecord[];
   initialCierres: ProyectoCierreRecord[];
+  initialEvaluaciones: EvaluacionDocenteRecord[];
   isDirector: boolean;
   hoy: string;
   perfilNombre: string;
 }
+
+const CRITERIOS_EVAL_DOCENTE = [
+  { key: "c1_tiempo", label: "Inicio – Desarrollo – Cierre de cada clase en el tiempo establecido por horario", max: 10 },
+  { key: "c2_asistencia", label: "Nunca ausentarse", max: 10 },
+  { key: "c3_uniforme", label: "Siempre con su uniforme (impecable) y ser organizado/a", max: 10 },
+  { key: "c4_comunicacion", label: "Comunicación efectiva (fluida) · hablar mucho inglés", max: 10 },
+  { key: "c5_trabajos", label: "Trabajos escritos limpios y legibles", max: 5 },
+  { key: "c6_disciplina", label: "Control de la disciplina y del manejo en el aula", max: 10 },
+  { key: "c7_posicion", label: "Siempre cubre y controla su posición asignada", max: 5 },
+  { key: "c8_entregas", label: "Entregar de forma oportuna planificación, reportes y otras entregas", max: 10 },
+  { key: "c9_retencion", label: "Mantener la cantidad y calidad en los grupos de estudiantes y buenas referencias", max: 20 },
+  { key: "c10_programa_tec", label: "Completar su programa de clase con efectividad y uso frecuente de la tecnología", max: 10 },
+] as const;
 
 function formatBytes(bytes: number): string {
   if (!bytes) return "—";
@@ -46,15 +65,41 @@ function formatFechaRD(iso?: string | null): string {
 
 export default function PlanificacionClient({
   initialCursos,
+  initialDocentes,
   initialPlanificaciones,
   initialCierres,
+  initialEvaluaciones,
   isDirector,
   hoy,
 }: Props) {
-  const [tab, setTab] = useState<"planificacion" | "cierre">("planificacion");
+  const [tab, setTab] = useState<"planificacion" | "cierre" | "evaluacion">("planificacion");
   const [cursos, setCursos] = useState<CursoPlanificacionInfo[]>(initialCursos);
+  const [docentes, setDocentes] = useState<DocenteSimple[]>(initialDocentes);
   const [planificaciones, setPlanificaciones] = useState<PlanificacionRecord[]>(initialPlanificaciones);
   const [cierres, setCierres] = useState<ProyectoCierreRecord[]>(initialCierres);
+  const [evaluaciones, setEvaluaciones] = useState<EvaluacionDocenteRecord[]>(initialEvaluaciones);
+
+  // Modal Evaluación Docente (Solo Director)
+  const [evalModalOpen, setEvalModalOpen] = useState(false);
+  const [evalForm, setEvalForm] = useState({
+    id: undefined as string | undefined,
+    profesor_id: initialDocentes[0]?.id || "",
+    profesor_nombre: initialDocentes[0]?.nombre || "",
+    curso_nombre: initialDocentes[0]?.cursosTexto || "Instituto",
+    trimestre: "07/01 al 28/03/2026",
+    c1_tiempo: 10,
+    c2_asistencia: 10,
+    c3_uniforme: 10,
+    c4_comunicacion: 10,
+    c5_trabajos: 5,
+    c6_disciplina: 10,
+    c7_posicion: 5,
+    c8_entregas: 10,
+    c9_retencion: 20,
+    c10_programa_tec: 10,
+    observaciones: "",
+  });
+  const [savingEval, setSavingEval] = useState(false);
 
   // Filtros
   const [busqueda, setBusqueda] = useState("");
@@ -112,10 +157,86 @@ export default function PlanificacionClient({
     const res = await getPlanificacionDashboardData();
     if (res.success) {
       setCursos(res.cursos);
+      setDocentes(res.docentes || []);
       setPlanificaciones(res.planificaciones);
       setCierres(res.cierres);
+      setEvaluaciones(res.evaluaciones || []);
     }
   };
+
+  const openNuevaEval = () => {
+    const d = docentes[0];
+    setEvalForm({
+      id: undefined,
+      profesor_id: d?.id || "",
+      profesor_nombre: d?.nombre || "",
+      curso_nombre: d?.cursosTexto || "Instituto",
+      trimestre: "Oct - Dic 2026",
+      c1_tiempo: 10,
+      c2_asistencia: 10,
+      c3_uniforme: 10,
+      c4_comunicacion: 10,
+      c5_trabajos: 5,
+      c6_disciplina: 10,
+      c7_posicion: 5,
+      c8_entregas: 10,
+      c9_retencion: 20,
+      c10_programa_tec: 10,
+      observaciones: "",
+    });
+    setEvalModalOpen(true);
+  };
+
+  const openEditarEval = (ev: EvaluacionDocenteRecord) => {
+    setEvalForm({
+      id: ev.id,
+      profesor_id: ev.profesor_id,
+      profesor_nombre: ev.profesor_nombre,
+      curso_nombre: ev.curso_nombre,
+      trimestre: ev.trimestre,
+      c1_tiempo: ev.c1_tiempo,
+      c2_asistencia: ev.c2_asistencia,
+      c3_uniforme: ev.c3_uniforme,
+      c4_comunicacion: ev.c4_comunicacion,
+      c5_trabajos: ev.c5_trabajos,
+      c6_disciplina: ev.c6_disciplina,
+      c7_posicion: ev.c7_posicion,
+      c8_entregas: ev.c8_entregas,
+      c9_retencion: ev.c9_retencion,
+      c10_programa_tec: ev.c10_programa_tec,
+      observaciones: ev.observaciones || "",
+    });
+    setEvalModalOpen(true);
+  };
+
+  const handleSaveEval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evalForm.profesor_id) return;
+    setSavingEval(true);
+    const res = await guardarEvaluacionDocenteAction(evalForm);
+    setSavingEval(false);
+    if (res.success) {
+      setEvalModalOpen(false);
+      await refreshAll();
+    } else {
+      alert(res.error || "Error guardando evaluación.");
+    }
+  };
+
+  const evalTotalLive =
+    Number(evalForm.c1_tiempo || 0) +
+    Number(evalForm.c2_asistencia || 0) +
+    Number(evalForm.c3_uniforme || 0) +
+    Number(evalForm.c4_comunicacion || 0) +
+    Number(evalForm.c5_trabajos || 0) +
+    Number(evalForm.c6_disciplina || 0) +
+    Number(evalForm.c7_posicion || 0) +
+    Number(evalForm.c8_entregas || 0) +
+    Number(evalForm.c9_retencion || 0) +
+    Number(evalForm.c10_programa_tec || 0);
+
+  const selectedDocenteEval = docentes.find((d) => d.id === evalForm.profesor_id);
+  const top3Evaluaciones = useMemo(() => [...evaluaciones].sort((a, b) => b.total_100 - a.total_100).slice(0, 3), [evaluaciones]);
 
   // Cursos sin planificación todavía
   const cursosFaltantes = useMemo(() => {
@@ -339,6 +460,17 @@ export default function PlanificacionClient({
               >
                 Closing Project ({cierres.length})
               </button>
+              {isDirector && (
+                <button
+                  type="button"
+                  onClick={() => setTab("evaluacion")}
+                  className={`px-3 h-7 rounded-lg cursor-pointer transition ${
+                    tab === "evaluacion" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+                  }`}
+                >
+                  Evaluación Docente ({evaluaciones.length})
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -759,11 +891,237 @@ export default function PlanificacionClient({
             </div>
           </div>
         )}
+
+        {/* ================= TAB 3: EVALUACIÓN DOCENTE DEL TRIMESTRE (SOLO DIRECTOR) ================= */}
+        {tab === "evaluacion" && isDirector && (
+          <div className="space-y-4">
+            {/* Top 3 Maestros Reconocidos del Trimestre */}
+            {top3Evaluaciones.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {top3Evaluaciones.map((ev, i) => (
+                  <div
+                    key={ev.id}
+                    className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-50 text-[#990000] border border-red-200">
+                        Top #{i + 1} Reconocimiento
+                      </span>
+                      <p className="font-black text-slate-900 text-sm mt-1 truncate">{ev.profesor_nombre}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{ev.trimestre}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-2xl font-black text-[#990000] font-mono leading-none">{ev.total_100}</p>
+                      <span className="text-[10px] font-bold text-slate-400">/ 100 pts</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900">Evaluación – Maestro del Trimestre</h2>
+                  <p className="text-xs text-slate-500">
+                    10 criterios (100 pts) · Los 3 puntajes más altos reciben reconocimiento el primer sábado del siguiente trimestre.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {evaluaciones.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-3 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">print</span>
+                      <span>Imprimir Boletas</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={docentes.length === 0}
+                    onClick={openNuevaEval}
+                    className="px-3.5 h-9 rounded-xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add</span>
+                    <span>Evaluar Maestro</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase text-slate-400">
+                      <th className="py-3 px-4 text-center w-12">#</th>
+                      <th className="py-3 px-4">Maestro</th>
+                      <th className="py-3 px-4">Curso / Trimestre</th>
+                      <th className="py-3 px-4 text-center">Calificación</th>
+                      <th className="py-3 px-4">Observaciones</th>
+                      <th className="py-3 px-5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {evaluaciones.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-slate-400">
+                          Aún no hay evaluaciones docentes registradas para este trimestre.
+                        </td>
+                      </tr>
+                    ) : (
+                      evaluaciones.map((ev, idx) => (
+                        <tr key={ev.id} className="hover:bg-slate-50/70">
+                          <td className="py-3.5 px-4 text-center font-mono font-bold text-slate-500">
+                            {idx < 3 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#990000] border border-red-200 text-[10px] font-black">
+                                #{idx + 1}
+                              </span>
+                            ) : (
+                              idx + 1
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
+                            {ev.profesor_nombre}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-medium text-slate-800 max-w-[260px] truncate">{ev.curso_nombre}</p>
+                            <p className="text-[10px] text-slate-400">{ev.trimestre}</p>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className="font-mono font-black text-sm text-slate-900">{ev.total_100}</span>
+                            <span className="text-[10px] text-slate-400"> / 100</span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 max-w-[240px] truncate">
+                            {ev.observaciones || "—"}
+                          </td>
+                          <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditarEval(ev)}
+                                className="px-2.5 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] cursor-pointer"
+                              >
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (confirm(`¿Eliminar la evaluación de ${ev.profesor_nombre}?`)) {
+                                    await eliminarEvaluacionDocenteAction(ev.id);
+                                    await refreshAll();
+                                  }
+                                }}
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer"
+                                title="Eliminar"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">delete</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* ================= VISTA IMPRIMIBLE: CLOSING PROJECTS (FORMATO OFICIAL 3 POR HOJA) ================= */}
+      {/* ================= VISTA IMPRIMIBLE: CLOSING PROJECTS O EVALUACIÓN DOCENTE ================= */}
       <div className="hidden print:block text-slate-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
         <style>{`@media print { @page { size: letter portrait; margin: 10mm; } }`}</style>
+        {tab === "evaluacion" && isDirector ? (
+          <div className="space-y-6">
+            {evaluaciones.map((ev, idx) => (
+              <section
+                key={ev.id}
+                style={idx < evaluaciones.length - 1 ? { breakAfter: "page", pageBreakAfter: "always" } : undefined}
+                className="space-y-3 text-[11px]"
+              >
+                <div className="border-b-2 border-[#990000] pb-2.5 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <img src="/rojo.png" alt="Crossover" className="h-9 w-auto object-contain" />
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                        Centro Educativo Crossover · Instituto
+                      </p>
+                      <h2 className="text-sm font-black uppercase text-[#990000]">
+                        Evaluación – Maestro del Trimestre
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-black text-slate-900">Calificación: {ev.total_100} / 100</p>
+                    <p className="text-[10px] text-slate-500">Trimestre: {ev.trimestre}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-slate-300 rounded-md px-3 py-2">
+                  <div>
+                    <span className="font-bold text-slate-600">Profe: </span>
+                    <span className="font-black text-slate-900">{ev.profesor_nombre}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-slate-600">Curso: </span>
+                    <span className="font-bold text-slate-900">{ev.curso_nombre}</span>
+                  </div>
+                </div>
+
+                <table className="w-full text-left border-collapse text-[10px] border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-400 text-[9px] font-bold uppercase">
+                      <th className="py-1.5 px-2 border-r border-slate-300">Criterio de Evaluación</th>
+                      <th className="py-1.5 px-2 border-r border-slate-300 text-center w-16">Máx.</th>
+                      <th className="py-1.5 px-2 text-center w-20">Puntos</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-300">
+                    {CRITERIOS_EVAL_DOCENTE.map((crit) => (
+                      <tr key={crit.key}>
+                        <td className="py-1.5 px-2 border-r border-slate-300">{crit.label}</td>
+                        <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">{crit.max} pts</td>
+                        <td className="py-1.5 px-2 text-center font-mono font-bold">
+                          {(ev as any)[crit.key]}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-slate-100 font-black">
+                      <td className="py-1.5 px-2 border-r border-slate-300 uppercase">Total General</td>
+                      <td className="py-1.5 px-2 border-r border-slate-300 text-center font-mono">100 pts</td>
+                      <td className="py-1.5 px-2 text-center font-mono text-[#990000]">{ev.total_100} / 100</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div className="space-y-1 text-[9.5px] text-slate-600 border border-slate-200 rounded-md p-2.5 bg-slate-50/70">
+                  <p>
+                    <strong>Nota 1:</strong> Son 3 profesores a reconocer por trimestre; los 3 con los porcentajes más altos serán reconocidos el primer sábado del inicio del próximo trimestre a las 12:00.
+                  </p>
+                  <p>
+                    <strong>Nota 2:</strong> Los profesores reconocidos se publicarán en el mural de la dirección (opcional) y obtendrán certificado de reconocimiento más reconocimiento metálico.
+                  </p>
+                </div>
+
+                <div className="border border-slate-300 rounded-md p-2.5 min-h-[54px]">
+                  <span className="font-bold text-slate-600 text-[10px] uppercase block mb-1">Observaciones:</span>
+                  <p className="text-[10.5px] text-slate-900">{ev.observaciones || "—"}</p>
+                </div>
+
+                <div className="pt-10 flex justify-end">
+                  <div className="w-64 text-center">
+                    <div className="border-t border-slate-800 pt-1.5 font-bold text-slate-900">
+                      {ev.director_nombre || "Dirección"}
+                    </div>
+                    <p className="text-[9px] text-slate-500 uppercase tracking-wider">Director</p>
+                  </div>
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
         <div className="space-y-5">
           {cierresFiltrados.map((c) => (
             <div
@@ -863,7 +1221,147 @@ export default function PlanificacionClient({
             </div>
           ))}
         </div>
+        )}
       </div>
+
+      {/* ================= MODAL EVALUACIÓN DOCENTE (SOLO DIRECTOR) ================= */}
+      {evalModalOpen && isDirector && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={handleSaveEval} className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl my-8">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-slate-900">
+                  Evaluación – Maestro del Trimestre
+                </h3>
+                <p className="text-xs text-slate-500">10 criterios oficiales · Suma automática sobre 100 puntos</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="px-3 py-1 rounded-xl bg-red-50 border border-red-200 font-mono font-black text-sm text-[#990000]">
+                  {Math.round(evalTotalLive * 10) / 10} / 100
+                </span>
+                <button type="button" onClick={() => setEvalModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Maestro *</label>
+                <select
+                  required
+                  value={evalForm.profesor_id}
+                  onChange={(e) => {
+                    const d = docentes.find((x) => x.id === e.target.value);
+                    setEvalForm({
+                      ...evalForm,
+                      profesor_id: e.target.value,
+                      profesor_nombre: d?.nombre || "",
+                      curso_nombre: d?.cursosTexto || "Instituto",
+                    });
+                  }}
+                  className="w-full px-3 h-9 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900"
+                >
+                  {docentes.map((d) => (
+                    <option key={d.id} value={d.id}>{d.nombre}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Curso(s)</label>
+                <input
+                  type="text"
+                  value={evalForm.curso_nombre}
+                  onChange={(e) => setEvalForm({ ...evalForm, curso_nombre: e.target.value })}
+                  className="w-full px-3 h-9 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Trimestre *</label>
+                <input
+                  type="text"
+                  required
+                  value={evalForm.trimestre}
+                  onChange={(e) => setEvalForm({ ...evalForm, trimestre: e.target.value })}
+                  placeholder="07/01 al 28/03/2026"
+                  className="w-full px-3 h-9 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                />
+              </div>
+            </div>
+
+            {selectedDocenteEval && (
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                <span>
+                  Referencia del sistema: <strong className="text-emerald-700">{selectedDocenteEval.activos} activos</strong> ·{" "}
+                  <strong>{selectedDocenteEval.retirados} retirados</strong>
+                </span>
+                <span>
+                  Planificación PDF:{" "}
+                  <strong className={selectedDocenteEval.tienePlanificacion ? "text-emerald-700" : "text-amber-700"}>
+                    {selectedDocenteEval.tienePlanificacion ? "Entregada" : "Pendiente"}
+                  </strong>
+                </span>
+              </div>
+            )}
+
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-[42vh] overflow-y-auto">
+              {CRITERIOS_EVAL_DOCENTE.map((crit, idx) => (
+                <div key={crit.key} className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white">
+                  <div className="text-xs text-slate-800 font-medium">
+                    <span className="font-mono font-bold text-slate-400 mr-1.5">{idx + 1}.</span>
+                    {crit.label}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="number"
+                      min="0"
+                      max={crit.max}
+                      step="0.5"
+                      value={(evalForm as any)[crit.key]}
+                      onChange={(e) =>
+                        setEvalForm({
+                          ...evalForm,
+                          [crit.key]: Math.min(crit.max, Math.max(0, Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-16 h-8 text-center rounded-lg border border-slate-200 bg-slate-50 font-mono font-black text-xs text-slate-900"
+                    />
+                    <span className="text-[11px] font-mono text-slate-400 w-10">/{crit.max}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Observaciones</label>
+              <textarea
+                rows={2}
+                value={evalForm.observaciones}
+                onChange={(e) => setEvalForm({ ...evalForm, observaciones: e.target.value })}
+                placeholder="Observaciones del Director sobre el desempeño del trimestre..."
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEvalModalOpen(false)}
+                className="px-4 h-9 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEval}
+                className="px-4 h-9 rounded-xl bg-[#990000] hover:bg-[#800000] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {savingEval ? "Guardando..." : "Guardar Evaluación"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* ================= MODAL SUBIR PDF PLANIFICACIÓN ================= */}
       {uploadOpen && (
