@@ -147,6 +147,8 @@ export default function PoncheClient({
   const [fechaFin, setFechaFin] = useState(hoy);
   const [profesorFilter, setProfesorFilter] = useState("todos");
   const [page, setPage] = useState(1);
+  const [resumenPage, setResumenPage] = useState(1);
+  const [configPage, setConfigPage] = useState(1);
   const PAGE_SIZE = 15;
 
   // Modo Kiosco (Pantalla bloqueada)
@@ -1120,7 +1122,9 @@ export default function PoncheClient({
                       <td colSpan={6} className="py-6 text-center text-slate-400">Sin horas acumuladas en el rango.</td>
                     </tr>
                   ) : (
-                    resumenPorMaestro.map((row) => (
+                    resumenPorMaestro
+                      .slice((resumenPage - 1) * PAGE_SIZE, resumenPage * PAGE_SIZE)
+                      .map((row) => (
                       <tr
                         key={row.id}
                         onClick={() => {
@@ -1150,6 +1154,17 @@ export default function PoncheClient({
                 </tbody>
               </table>
             </div>
+            {resumenPorMaestro.length > PAGE_SIZE && (
+              <div className="px-5 py-3 border-t border-slate-100 print:hidden">
+                <PaginationBar
+                  page={resumenPage}
+                  pageSize={PAGE_SIZE}
+                  total={resumenPorMaestro.length}
+                  onPageChange={setResumenPage}
+                  label="maestros"
+                />
+              </div>
+            )}
           </div>
 
           {/* FIN VISTA DE PANTALLA */}
@@ -1384,7 +1399,17 @@ export default function PoncheClient({
       )}
 
       {/* ================= TAB 3: CONFIGURACIÓN PINS & TARIFAS ================= */}
-      {tab === "config" && (
+      {tab === "config" && (() => {
+        const maestrosConfigFiltrados = maestros.filter((m) => {
+          const q = busquedaConfig.trim().toLowerCase();
+          if (!q) return true;
+          return `${m.nombre} ${m.email} ${m.codigo_ponche}`.toLowerCase().includes(q);
+        });
+        const maestrosConfigPaginados = maestrosConfigFiltrados.slice(
+          (configPage - 1) * PAGE_SIZE,
+          configPage * PAGE_SIZE
+        );
+        return (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1396,7 +1421,10 @@ export default function PoncheClient({
             <input
               type="text"
               value={busquedaConfig}
-              onChange={(e) => setBusquedaConfig(e.target.value)}
+              onChange={(e) => {
+                setConfigPage(1);
+                setBusquedaConfig(e.target.value);
+              }}
               placeholder="Buscar maestro..."
               className="w-full sm:w-64 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#990000] focus:outline-none text-xs font-medium text-slate-800"
             />
@@ -1414,13 +1442,7 @@ export default function PoncheClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {maestros
-                  .filter((m) => {
-                    const q = busquedaConfig.trim().toLowerCase();
-                    if (!q) return true;
-                    return `${m.nombre} ${m.email} ${m.codigo_ponche}`.toLowerCase().includes(q);
-                  })
-                  .map((m) => {
+                {maestrosConfigPaginados.map((m) => {
                   const cur = editingCfg[m.id] || {
                     codigo: m.codigo_ponche,
                     pin: m.pin_ponche,
@@ -1511,8 +1533,20 @@ export default function PoncheClient({
               </tbody>
             </table>
           </div>
+          {maestrosConfigFiltrados.length > PAGE_SIZE && (
+            <div className="px-5 py-3 border-t border-slate-100">
+              <PaginationBar
+                page={configPage}
+                pageSize={PAGE_SIZE}
+                total={maestrosConfigFiltrados.length}
+                onPageChange={setConfigPage}
+                label="maestros"
+              />
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ================= MODAL KIOSCO PANTALLA BLOQUEADA ================= */}
       {kioscoOpen && (

@@ -11,6 +11,7 @@ import {
   UsuarioPerfil,
   RolUsuario,
 } from "@/app/actions/usuarios";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 const ROLES_INFO: Record<RolUsuario, { label: string; badgeClass: string; desc: string }> = {
   admin: {
@@ -50,6 +51,8 @@ export default function UsuariosAdmin() {
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState("");
   const [filtroRol, setFiltroRol] = useState<string>("todos");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   // Modal Crear Usuario
   const [modalCrearOpen, setModalCrearOpen] = useState(false);
@@ -258,11 +261,14 @@ export default function UsuariosAdmin() {
             type="text"
             placeholder="Buscar por nombre, usuario o teléfono (xxx-xxx-xxxx)..."
             value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setBusqueda(e.target.value);
+            }}
             className="w-full text-xs text-gray-800 placeholder-gray-400 bg-transparent focus:outline-none"
           />
           {busqueda && (
-            <button onClick={() => setBusqueda("")} className="text-gray-400 hover:text-gray-700 text-xs">
+            <button onClick={() => { setPage(1); setBusqueda(""); }} className="text-gray-400 hover:text-gray-700 text-xs">
               <span className="material-symbols-outlined text-base">close</span>
             </button>
           )}
@@ -272,7 +278,10 @@ export default function UsuariosAdmin() {
           <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Rol:</label>
           <select
             value={filtroRol}
-            onChange={(e) => setFiltroRol(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setFiltroRol(e.target.value);
+            }}
             className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-700 focus:outline-none"
           >
             <option value="todos">Todos los Roles ({usuarios.length})</option>
@@ -311,7 +320,7 @@ export default function UsuariosAdmin() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs">
-                {usuariosFiltrados.map((u) => {
+                {usuariosFiltrados.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((u) => {
                   const rolConfig = ROLES_INFO[u.rol] || {
                     label: u.rol,
                     badgeClass: "bg-gray-100 text-gray-700 border-gray-200",
@@ -439,6 +448,15 @@ export default function UsuariosAdmin() {
                 })}
               </tbody>
             </table>
+            <div className="px-5 py-3 border-t border-gray-100">
+              <PaginationBar
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={usuariosFiltrados.length}
+                onPageChange={setPage}
+                label="usuarios"
+              />
+            </div>
           </div>
         )}
       </div>

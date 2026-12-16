@@ -18,6 +18,7 @@ export default function GestorEstudiantesPage() {
   const [estudiantes, setEstudiantes] = useState<any[]>([]);
   const [cursos, setCursos] = useState<any[]>([]);
   const [filtroCurso, setFiltroCurso] = useState<string>("todos");
+  const [filtroEstado, setFiltroEstado] = useState<"TODOS" | "ACTIVO" | "RETIRADO">("TODOS");
   const [loading, setLoading] = useState(true);
   const [busqueda, setBusqueda] = useState("");
   const [debouncedBusqueda, setDebouncedBusqueda] = useState("");
@@ -76,7 +77,7 @@ export default function GestorEstudiantesPage() {
 
   useEffect(() => {
     loadData();
-  }, [filtroCurso, page, debouncedBusqueda]);
+  }, [filtroCurso, filtroEstado, page, debouncedBusqueda]);
 
   async function loadData() {
     setLoading(true);
@@ -85,6 +86,7 @@ export default function GestorEstudiantesPage() {
       pageSize: PAGE_SIZE,
       cursoId: filtroCurso,
       busqueda: debouncedBusqueda,
+      estado: filtroEstado,
     });
     setEstudiantes(res.items);
     setTotalEstudiantes(res.total);
@@ -224,21 +226,49 @@ export default function GestorEstudiantesPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full md:w-auto">
-          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider shrink-0">Curso:</span>
-          <select
-            value={filtroCurso}
-            onChange={e => {
-              setPage(1);
-              setFiltroCurso(e.target.value);
-            }}
-            className="w-full md:w-auto bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-primary"
-          >
-            <option value="todos">Todos los Cursos</option>
-            {cursos.map(c => (
-              <option key={c.id} value={c.id}>{c.nombre}</option>
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
+          <div className="inline-flex bg-gray-100 p-1 rounded-xl text-xs font-bold shrink-0">
+            {(
+              [
+                ["TODOS", "Todos"],
+                ["ACTIVO", "Activos"],
+                ["RETIRADO", "Retirados"],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  setFiltroEstado(val);
+                }}
+                className={`px-3 py-1 rounded-lg transition cursor-pointer ${
+                  filtroEstado === val
+                    ? "bg-white text-gray-900 shadow-xs"
+                    : "text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                {label}
+              </button>
             ))}
-          </select>
+          </div>
+
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider shrink-0">Curso:</span>
+            <select
+              value={filtroCurso}
+              onChange={e => {
+                setPage(1);
+                setFiltroCurso(e.target.value);
+              }}
+              className="w-full sm:w-auto bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-primary"
+            >
+              <option value="todos">Todos los Cursos</option>
+              {cursos.map(c => (
+                <option key={c.id} value={c.id}>{c.nombre}</option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 

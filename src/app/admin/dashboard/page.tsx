@@ -15,6 +15,7 @@ import { getCursosDocente } from "@/app/actions/docente";
 import ProfesorPortal from "@/components/dashboard/ProfesorPortal";
 import RecepcionPortal from "@/components/dashboard/RecepcionPortal";
 import CajaPortal from "@/components/dashboard/CajaPortal";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 export default function DashboardHome() {
   const [userRole, setUserRole] = useState<string>("admin");
@@ -51,6 +52,8 @@ export default function DashboardHome() {
   const [dirEstadoFilter, setDirEstadoFilter] = useState<"TODAS" | "PENDIENTES" | "PASADAS">("TODAS");
   const [dirTipoFilter, setDirTipoFilter] = useState("TODOS");
   const [dirSearch, setDirSearch] = useState("");
+  const [dirPage, setDirPage] = useState(1);
+  const DIR_PAGE_SIZE = 12;
   const [refreshingDir, setRefreshingDir] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>("");
 
@@ -498,7 +501,7 @@ export default function DashboardHome() {
                   <div className="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start sm:self-auto">
                     <button
                       type="button"
-                      onClick={() => setDirSoloHoy(true)}
+                      onClick={() => { setDirPage(1); setDirSoloHoy(true); }}
                       className={`px-3 py-1 rounded-lg transition cursor-pointer ${
                         dirSoloHoy ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-900"
                       }`}
@@ -507,7 +510,7 @@ export default function DashboardHome() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDirSoloHoy(false)}
+                      onClick={() => { setDirPage(1); setDirSoloHoy(false); }}
                       className={`px-3 py-1 rounded-lg transition cursor-pointer ${
                         !dirSoloHoy ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-900"
                       }`}
@@ -522,7 +525,7 @@ export default function DashboardHome() {
                   <div className="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start">
                     <button
                       type="button"
-                      onClick={() => setDirEstadoFilter("TODAS")}
+                      onClick={() => { setDirPage(1); setDirEstadoFilter("TODAS"); }}
                       className={`px-3 py-1 rounded-lg transition cursor-pointer ${
                         dirEstadoFilter === "TODAS" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-900"
                       }`}
@@ -531,7 +534,7 @@ export default function DashboardHome() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDirEstadoFilter("PENDIENTES")}
+                      onClick={() => { setDirPage(1); setDirEstadoFilter("PENDIENTES"); }}
                       className={`px-3 py-1 rounded-lg transition cursor-pointer ${
                         dirEstadoFilter === "PENDIENTES" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-900"
                       }`}
@@ -540,7 +543,7 @@ export default function DashboardHome() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDirEstadoFilter("PASADAS")}
+                      onClick={() => { setDirPage(1); setDirEstadoFilter("PASADAS"); }}
                       className={`px-3 py-1 rounded-lg transition cursor-pointer ${
                         dirEstadoFilter === "PASADAS" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-900"
                       }`}
@@ -552,7 +555,7 @@ export default function DashboardHome() {
                   <input
                     type="text"
                     value={dirSearch}
-                    onChange={(e) => setDirSearch(e.target.value)}
+                    onChange={(e) => { setDirPage(1); setDirSearch(e.target.value); }}
                     placeholder="Buscar curso o profesor..."
                     className="w-full sm:w-56 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none focus:border-slate-400"
                   />
@@ -578,7 +581,9 @@ export default function DashboardHome() {
                         </td>
                       </tr>
                     ) : (
-                      aulasFiltradas.map((aula: any) => (
+                      aulasFiltradas
+                        .slice((dirPage - 1) * DIR_PAGE_SIZE, dirPage * DIR_PAGE_SIZE)
+                        .map((aula: any) => (
                         <tr
                           key={aula.id}
                           onClick={() => abrirInspeccionAula(aula)}
@@ -624,6 +629,17 @@ export default function DashboardHome() {
                   </tbody>
                 </table>
               </div>
+              {aulasFiltradas.length > DIR_PAGE_SIZE && (
+                <div className="px-5 py-3 border-t border-slate-100">
+                  <PaginationBar
+                    page={dirPage}
+                    pageSize={DIR_PAGE_SIZE}
+                    total={aulasFiltradas.length}
+                    onPageChange={setDirPage}
+                    label="aulas"
+                  />
+                </div>
+              )}
             </div>
 
             {/* BLOQUE DERECHO: ATENCIÓN REQUERIDA & RECEPCIÓN */}

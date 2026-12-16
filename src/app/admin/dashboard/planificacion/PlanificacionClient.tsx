@@ -17,6 +17,7 @@ import {
   obtenerUrlPdfPlanificacionAction,
   revisarPlanificacionAction,
 } from "@/app/actions/planificacion";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 interface Props {
   initialCursos: CursoPlanificacionInfo[];
@@ -101,9 +102,11 @@ export default function PlanificacionClient({
   });
   const [savingEval, setSavingEval] = useState(false);
 
-  // Filtros
+  // Filtros & Paginación
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<"TODAS" | EstadoPlanificacion | "FALTANTES">("TODAS");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   // Modal subir planificación PDF
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -277,6 +280,31 @@ export default function PlanificacionClient({
     );
   }, [cierres, busqueda]);
 
+  const cursosFaltantesFiltrados = useMemo(() => {
+    const q = busqueda.toLowerCase().trim();
+    if (!q) return cursosFaltantes;
+    return cursosFaltantes.filter((c) =>
+      `${c.nombre} ${c.profesor_nombre} ${c.horario || ""}`.toLowerCase().includes(q)
+    );
+  }, [cursosFaltantes, busqueda]);
+
+  const planificacionesPaginadas = useMemo(
+    () => planificacionesFiltradas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [planificacionesFiltradas, page]
+  );
+  const cursosFaltantesPaginados = useMemo(
+    () => cursosFaltantesFiltrados.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [cursosFaltantesFiltrados, page]
+  );
+  const cierresPaginados = useMemo(
+    () => cierresFiltrados.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [cierresFiltrados, page]
+  );
+  const evaluacionesPaginadas = useMemo(
+    () => evaluaciones.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [evaluaciones, page]
+  );
+
   const handleOpenPdf = async (id: string) => {
     setOpeningPdfId(id);
     const res = await obtenerUrlPdfPlanificacionAction(id);
@@ -444,7 +472,7 @@ export default function PlanificacionClient({
             <div className="inline-flex bg-slate-100 p-1 rounded-xl h-9 text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setTab("planificacion")}
+                onClick={() => { setPage(1); setTab("planificacion"); }}
                 className={`px-3 h-7 rounded-lg cursor-pointer transition ${
                   tab === "planificacion" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
                 }`}
@@ -453,7 +481,7 @@ export default function PlanificacionClient({
               </button>
               <button
                 type="button"
-                onClick={() => setTab("cierre")}
+                onClick={() => { setPage(1); setTab("cierre"); }}
                 className={`px-3 h-7 rounded-lg cursor-pointer transition ${
                   tab === "cierre" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
                 }`}
@@ -463,7 +491,7 @@ export default function PlanificacionClient({
               {isDirector && (
                 <button
                   type="button"
-                  onClick={() => setTab("evaluacion")}
+                  onClick={() => { setPage(1); setTab("evaluacion"); }}
                   className={`px-3 h-7 rounded-lg cursor-pointer transition ${
                     tab === "evaluacion" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
                   }`}
@@ -533,7 +561,7 @@ export default function PlanificacionClient({
                     <button
                       key={val}
                       type="button"
-                      onClick={() => setFiltroEstado(val)}
+                      onClick={() => { setPage(1); setFiltroEstado(val); }}
                       className={`px-2.5 h-7 rounded-lg cursor-pointer transition whitespace-nowrap ${
                         filtroEstado === val ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
                       }`}
@@ -550,7 +578,7 @@ export default function PlanificacionClient({
                   <input
                     type="text"
                     value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
+                    onChange={(e) => { setPage(1); setBusqueda(e.target.value); }}
                     placeholder="Buscar curso o docente..."
                     className="w-full h-9 pl-8 pr-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-slate-400"
                   />
@@ -585,14 +613,16 @@ export default function PlanificacionClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {cursosFaltantes.length === 0 ? (
+                    {cursosFaltantesFiltrados.length === 0 ? (
                       <tr>
                         <td colSpan={4} className="py-10 text-center text-emerald-700 font-bold">
-                          Todos los cursos tienen su planificación entregada.
+                          {cursosFaltantes.length === 0
+                            ? "Todos los cursos tienen su planificación entregada."
+                            : "No hay cursos faltantes que coincidan con la búsqueda."}
                         </td>
                       </tr>
                     ) : (
-                      cursosFaltantes.map((c) => (
+                      cursosFaltantesPaginados.map((c) => (
                         <tr key={c.id} className="hover:bg-slate-50/70">
                           <td className="py-3.5 px-5 font-bold text-slate-900">{c.nombre}</td>
                           <td className="py-3.5 px-4 text-slate-700">{c.profesor_nombre}</td>
@@ -616,6 +646,15 @@ export default function PlanificacionClient({
                     )}
                   </tbody>
                 </table>
+                <div className="px-5 py-3 border-t border-slate-100">
+                  <PaginationBar
+                    page={page}
+                    pageSize={PAGE_SIZE}
+                    total={cursosFaltantesFiltrados.length}
+                    onPageChange={setPage}
+                    label="cursos faltantes"
+                  />
+                </div>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -638,7 +677,7 @@ export default function PlanificacionClient({
                         </td>
                       </tr>
                     ) : (
-                      planificacionesFiltradas.map((p) => (
+                      planificacionesPaginadas.map((p) => (
                         <tr key={p.id} className="hover:bg-slate-50/70">
                           <td className="py-3.5 px-5">
                             <p className="font-bold text-slate-900">{p.curso_nombre}</p>
@@ -739,6 +778,15 @@ export default function PlanificacionClient({
                     )}
                   </tbody>
                 </table>
+                <div className="px-5 py-3 border-t border-slate-100">
+                  <PaginationBar
+                    page={page}
+                    pageSize={PAGE_SIZE}
+                    total={planificacionesFiltradas.length}
+                    onPageChange={setPage}
+                    label="planificaciones"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -755,7 +803,7 @@ export default function PlanificacionClient({
                 <input
                   type="text"
                   value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
+                  onChange={(e) => { setPage(1); setBusqueda(e.target.value); }}
                   placeholder="Buscar proyecto, docente o curso..."
                   className="w-full h-9 pl-8 pr-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-slate-400"
                 />
@@ -805,7 +853,7 @@ export default function PlanificacionClient({
                       </td>
                     </tr>
                   ) : (
-                    cierresFiltrados.map((c) => (
+                    cierresPaginados.map((c) => (
                       <tr key={c.id} className="hover:bg-slate-50/70">
                         <td className="py-3.5 px-5">
                           <p className="font-bold text-slate-900">{c.profesor_nombre}</p>
@@ -889,6 +937,15 @@ export default function PlanificacionClient({
                 </tbody>
               </table>
             </div>
+            <div className="px-5 py-3 border-t border-slate-100">
+              <PaginationBar
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={cierresFiltrados.length}
+                onPageChange={setPage}
+                label="proyectos de cierre"
+              />
+            </div>
           </div>
         )}
 
@@ -970,15 +1027,17 @@ export default function PlanificacionClient({
                         </td>
                       </tr>
                     ) : (
-                      evaluaciones.map((ev, idx) => (
+                      evaluacionesPaginadas.map((ev, idx) => {
+                        const rank = (page - 1) * PAGE_SIZE + idx;
+                        return (
                         <tr key={ev.id} className="hover:bg-slate-50/70">
                           <td className="py-3.5 px-4 text-center font-mono font-bold text-slate-500">
-                            {idx < 3 ? (
+                            {rank < 3 ? (
                               <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#990000] border border-red-200 text-[10px] font-black">
-                                #{idx + 1}
+                                #{rank + 1}
                               </span>
                             ) : (
-                              idx + 1
+                              rank + 1
                             )}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
@@ -1020,10 +1079,20 @@ export default function PlanificacionClient({
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="px-5 py-3 border-t border-slate-100">
+                <PaginationBar
+                  page={page}
+                  pageSize={PAGE_SIZE}
+                  total={evaluaciones.length}
+                  onPageChange={setPage}
+                  label="evaluaciones"
+                />
               </div>
             </div>
           </div>

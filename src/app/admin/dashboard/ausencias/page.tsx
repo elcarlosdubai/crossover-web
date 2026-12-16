@@ -2,14 +2,18 @@
 import React, { useState, useEffect } from "react";
 import { getAusenciasTriage, actualizarEstadoAusencia } from "@/app/actions/recepcion";
 import { getTodayRD } from "@/lib/dateRD";
+import PaginationBar from "@/components/ui/PaginationBar";
 
 export default function AusenciasRecepcionPage() {
   const [ausencias, setAusencias] = useState<any[]>([]);
   const [fecha, setFecha] = useState(getTodayRD());
   const [loading, setLoading] = useState(true);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   useEffect(() => {
+    setPage(1);
     loadData(fecha);
   }, [fecha]);
 
@@ -113,7 +117,7 @@ export default function AusenciasRecepcionPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-sm">
-                {ausencias.map(item => {
+                {ausencias.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(item => {
                   const estado = item.atencion_recepcion || 'PENDIENTE';
                   const isPending = estado === 'PENDIENTE';
 
@@ -181,6 +185,15 @@ export default function AusenciasRecepcionPage() {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="px-5 py-3 border-t border-gray-100">
+            <PaginationBar
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={ausencias.length}
+              onPageChange={setPage}
+              label="ausencias"
+            />
           </div>
         </div>
       )}

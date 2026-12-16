@@ -75,11 +75,13 @@ export async function getEstudiantesPaginados({
   pageSize = 25,
   cursoId = "todos",
   busqueda = "",
+  estado = "TODOS",
 }: {
   page?: number;
   pageSize?: number;
   cursoId?: string;
   busqueda?: string;
+  estado?: string;
 }) {
   try {
     await requireRole(ROLES_ESTUDIANTES);
@@ -101,6 +103,10 @@ export async function getEstudiantesPaginados({
 
     if (cursoId && cursoId !== "todos") {
       query = query.eq("curso_id", cursoId);
+    }
+
+    if (estado && estado !== "TODOS") {
+      query = query.eq("estado", estado);
     }
 
     const q = busqueda.trim().replace(/[,%()]/g, "");
